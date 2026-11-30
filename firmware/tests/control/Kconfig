@@ -1,0 +1,6 @@
+mainmenu "Level controller test"
+
+# The firmware's own options (cycle, timings, tunable defaults).
+rsource "../../Kconfig.pump"
+
+source "Kconfig.zephyr"

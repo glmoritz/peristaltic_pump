@@ -1,4 +1,4 @@
-/* Level sensors with the 2 s debounce of design.md §5.3. */
+/* Level sensors with the debounce of design.md §5.3. */
 
 #ifndef PUMP_LEVEL_H_
 #define PUMP_LEVEL_H_
@@ -7,11 +7,13 @@
 #include <stdint.h>
 
 int level_init(void);
-void level_tick(int64_t now_ms);
+
+/* Read both sensors and advance their debounce (control input stage). */
+void level_sample(int64_t now_ms);
 
 bool level_low_wet(void);  /* debounced */
 bool level_high_wet(void);
-bool level_low_raw(void);
+bool level_low_raw(void);  /* as read by the last level_sample() */
 bool level_high_raw(void);
 
 #endif /* PUMP_LEVEL_H_ */

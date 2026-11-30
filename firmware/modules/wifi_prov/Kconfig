@@ -28,4 +28,68 @@ config WIFI_PROV_AP_TIMEOUT_S
 	  station is tried again, forever. Without stored credentials the
 	  portal stays open until it gets some.
 
+config WIFI_PROV_ASSOC_TIMEOUT_S
+	int "Wait for the association (s)"
+	default 30
+
+config WIFI_PROV_IP_TIMEOUT_S
+	int "Wait for the first IP address, v4 or v6 (s)"
+	default 25
+
+config WIFI_PROV_SECOND_FAMILY_WAIT_S
+	int "Then wait for the other address family (s)"
+	default 5
+
+config WIFI_PROV_RECONNECT_BASE_S
+	int "First retry after a lost connection (s)"
+	default 2
+
+config WIFI_PROV_RECONNECT_MAX_S
+	int "Longest wait between retries (s)"
+	default 60
+
+config WIFI_PROV_RECONNECT_PRIO
+	int "Reconnect thread priority"
+	default 11
+
+config WIFI_PROV_RECONNECT_STACK_SIZE
+	int "Reconnect thread stack (bytes)"
+	default 3072
+
+config WIFI_PROV_AP_IP
+	string "Portal access point address"
+	default "192.168.4.1"
+
+config WIFI_PROV_AP_NETMASK
+	string "Portal access point netmask"
+	default "255.255.255.0"
+
+config WIFI_PROV_AP_POOL_START
+	string "First address handed out by the portal's DHCP server"
+	default "192.168.4.11"
+
+config WIFI_PROV_AP_RETRY_MS
+	int "Retry after the access point failed to start (ms)"
+	default 3000
+
+config WIFI_PROV_AP_SETTLE_MS
+	int "Pause after stopping the access point (ms)"
+	default 500
+
+config WIFI_PROV_PORTAL_PRIO
+	int "Portal HTTP thread priority"
+	default 12
+
+config WIFI_PROV_PORTAL_STACK_SIZE
+	int "Portal HTTP thread stack (bytes)"
+	default 4096
+
+config WIFI_PROV_PORTAL_STOP_S
+	int "Wait for the portal thread to stop (s)"
+	default 5
+
+config WIFI_PROV_HTTP_BUF_SIZE
+	int "Portal request buffer (bytes)"
+	default 2048
+
 endif

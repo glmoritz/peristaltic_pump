@@ -1,0 +1,452 @@
+# Peristaltic pump: every build-time constant of the application.
+#
+# Shared by the firmware (Kconfig) and the controller test
+# (tests/control/Kconfig). Browse with `west build -t menuconfig`.
+#
+# Kconfig has no fractions: gains are given in per-mille (1250 = 1.25) and
+# converted to fix16_t once, at boot.
+
+menu "Peristaltic pump"
+
+config PUMP_SIM
+	bool "Simulated reservoir and motor"
+	default y if BOARD_NATIVE_SIM
+	help
+	  Replace the TMC2209 and the level sensors with a simulated
+	  reservoir (design.md §4.7 volumes) and motor. The control code is
+	  the same as on the device.
+
+config PUMP_SIM_EFFICIENCY_PCT
+	int "Simulated real / believed pump displacement (%)"
+	depends on PUMP_SIM
+	default 85
+	range 10 100
+	help
+	  The simulated pump moves this fraction of what the firmware thinks
+	  it moves, to exercise the estimator against an uncalibrated V_rev.
+
+if PUMP_SIM
+comment "Simulated reservoir (cad/reservoir.py, design.md §4.7)"
+
+config PUMP_SIM_V_BELOW_L_ML
+	int "Volume below the L trip line (mL)"
+	default 77
+
+config PUMP_SIM_V_LH_ML
+	int "Volume between the L and H trip lines (mL)"
+	default 65
+
+config PUMP_SIM_V_ABOVE_H_ML
+	int "Volume between H and the lid (mL)"
+	default 81
+
+config PUMP_SIM_V_AIR_ML
+	int "Below this the pickup draws air (mL)"
+	default 5
+
+config PUMP_SIM_SENSOR_HYST_ML
+	int "Sensor hysteresis around the trip line (mL)"
+	default 3
+
+config PUMP_SIM_V_START_ML
+	int "Water at boot (mL)"
+	default 100
+
+config PUMP_SIM_INFLOW_START_MLH
+	int "Condensate inflow at boot (mL/h)"
+	default 800
+
+endif
+
+# ---------------------------------------------------------------------------
+menu "Control loop"
+
+config PUMP_CYCLE_MS
+	int "Control cycle period (ms)"
+	default 100
+	range 10 1000
+	help
+	  The control thread is released by a k_timer with this period:
+	  read the sensors, compute, actuate, publish. Everything below that
+	  is "per cycle" is derived from it.
+
+config PUMP_DEBOUNCE_MS
+	int "Level sensor debounce (ms)"
+	default 2000
+	help
+	  A sensor must hold a new state this long before it counts. Rejects
+	  ripples on the water surface (design.md §5.3).
+
+config PUMP_MIN_MEAS_S
+	int "Shortest crossing that counts as an inflow measurement (s)"
+	default 20
+	help
+	  Shorter L<->H crossings are sensor chatter, not a fill or a drain.
+
+config PUMP_FAST_RAMP_HOLD_S
+	int "Fast ramp kept after an emergency (s)"
+	default 30
+	help
+	  After EMERGENCY the speed must drop at once, or the level is
+	  drained below L.
+
+config PUMP_NIGHT_DRAIN_MIN_PERMILLE
+	int "Night cap floor while draining (per-mille of q_hat)"
+	default 1100
+	range 1000 3000
+	help
+	  DRAIN must still out-pump the inflow at night, so the cap never
+	  goes below this fraction of the inflow estimate there.
+
+config PUMP_STOP_FLOW_MLH
+	int "Below this flow the motor stops instead of crawling (mL/h)"
+	default 5
+
+config PUMP_MOTOR_UPDATE_PERMILLE
+	int "Reprogram the motor only for speed changes above (per-mille)"
+	default 2
+	help
+	  Avoids rewriting the step timer every cycle during slow ramps.
+
+config PUMP_WDT_TIMEOUT_MS
+	int "Control loop watchdog timeout (ms)"
+	default 3000
+	help
+	  A control cycle that does not complete within this resets the chip
+	  (task watchdog, hardware fallback when there is one).
+
+endmenu
+
+# ---------------------------------------------------------------------------
+menu "Motor"
+
+config PUMP_STEPS_PER_REV
+	int "Motor full steps per revolution"
+	default 200
+
+config PUMP_MICROSTEPS
+	int "Microsteps per full step"
+	default 8
+	help
+	  Must match the TMC2209 MS1/MS2 strapping. Both open = 8
+	  (electronics.md §4).
+
+endmenu
+
+# ---------------------------------------------------------------------------
+menu "Manual runs and calibration"
+
+config PUMP_MANUAL_MAX_S
+	int "Longest manual run (s)"
+	default 3600
+
+config PUMP_MANUAL_DEFAULT_S
+	int "Manual run when no duration is given (s)"
+	default 600
+
+config PUMP_PURGE_FLOW_MLH
+	int "Purge flow (mL/h)"
+	default 3000
+
+config PUMP_PURGE_DEFAULT_S
+	int "Purge duration when none is given (s)"
+	default 60
+
+config PUMP_CALIB_FLOW_MLH
+	int "Calibration run flow (mL/h)"
+	default 3000
+
+config PUMP_CALIB_DEFAULT_REVS
+	int "Calibration revolutions when none are given"
+	default 20
+
+config PUMP_CALIB_MAX_S
+	int "Calibration run abort time (s)"
+	default 900
+
+endmenu
+
+# ---------------------------------------------------------------------------
+menu "Alarm and button"
+
+config PUMP_ALARM_BEEP_MS
+	int "Alarm beep length (ms)"
+	default 200
+
+config PUMP_ALARM_PERIOD_MS
+	int "Alarm beep period (ms)"
+	default 5000
+
+config PUMP_MUTE_S
+	int "A short button press silences the alarm for (s)"
+	default 3600
+
+config PUMP_PORTAL_PRESS_MS
+	int "Holding the button this long opens the Wi-Fi portal (ms)"
+	default 5000
+
+config PUMP_TEST_ALARM_MAX_S
+	int "Longest alarm test (s)"
+	default 60
+
+endmenu
+
+# ---------------------------------------------------------------------------
+menu "Persistence"
+
+config PUMP_QHAT_SAVE_MIN_S
+	int "Store the inflow estimate at most every (s)"
+	default 600
+	help
+	  Flash wear: q_hat changes every few minutes.
+
+config PUMP_TOTALS_SAVE_S
+	int "Store the counters every (s)"
+	default 3600
+
+endmenu
+
+# ---------------------------------------------------------------------------
+menu "Threads"
+
+config PUMP_CONTROL_PRIO
+	int "Control thread priority"
+	default 2
+	help
+	  Must be the highest (numerically lowest) of the application
+	  threads; checked at build time.
+
+config PUMP_CONTROL_STACK_SIZE
+	int "Control thread stack (bytes)"
+	default 2048
+
+config PUMP_NET_PRIO
+	int "Network thread priority (Wi-Fi, NTP, MQTT)"
+	default 10
+
+config PUMP_NET_STACK_SIZE
+	int "Network thread stack (bytes)"
+	default 6144
+
+config PUMP_STORE_PRIO
+	int "Storage work queue priority (flash writes, reboots)"
+	default 13
+
+config PUMP_STORE_STACK_SIZE
+	int "Storage work queue stack (bytes)"
+	default 2048
+
+config PUMP_RESTART_DELAY_MS
+	int "Delay before a requested restart starts (ms)"
+	default 300
+	help
+	  Lets the command's answer go out first.
+
+config PUMP_RESTART_GRACE_MS
+	int "Time for the log and the MQTT goodbye before rebooting (ms)"
+	default 500
+
+config PUMP_EVENT_QUEUE_LEN
+	int "Control -> MQTT event queue length"
+	default 32
+	help
+	  Level/state edges waiting for MQTT. When full (MQTT down), new
+	  ones are dropped and counted; everything is republished on
+	  reconnect.
+
+endmenu
+
+# ---------------------------------------------------------------------------
+menu "MQTT and Home Assistant"
+
+config PUMP_DEVICE_NAME
+	string "Device name in Home Assistant"
+	default "Condensate pump"
+
+config PUMP_TOPIC_PREFIX
+	string "Default topic prefix (+ _<last 3 MAC bytes>)"
+	default "condpump"
+
+config PUMP_MQTT_DEFAULT_PORT
+	int "Default broker port"
+	default 1883
+
+config PUMP_DISCOVERY_PREFIX
+	string "Default Home Assistant discovery prefix"
+	default "homeassistant"
+
+config PUMP_NTP_SERVER
+	string "Default NTP server"
+	default "pool.ntp.org"
+
+config PUMP_MQTT_POLL_MS
+	int "Network thread poll period (ms)"
+	default 250
+	help
+	  Longest delay between a control-loop event and its MQTT message.
+
+config PUMP_MQTT_CONNACK_MS
+	int "Wait for the broker's CONNACK (ms)"
+	default 10000
+
+config PUMP_MQTT_BACKOFF_MAX_S
+	int "Longest wait between connection attempts (s)"
+	default 60
+
+config PUMP_MQTT_HEALTHY_SESSION_S
+	int "A session longer than this resets the reconnect backoff (s)"
+	default 60
+
+config PUMP_MQTT_PAYLOAD_SIZE
+	int "Largest MQTT payload built (bytes)"
+	default 1024
+
+config PUMP_MQTT_RX_BUF_SIZE
+	int "MQTT client receive buffer (bytes)"
+	default 512
+
+config PUMP_MQTT_TX_BUF_SIZE
+	int "MQTT client transmit buffer, header + topic (bytes)"
+	default 512
+
+config PUMP_SENSOR_MIN_INTERVAL_MS
+	int "On-change telemetry at most every (ms)"
+	default 1000
+
+config PUMP_FLOW_REPORT_DELTA_MLH
+	int "Flow change that triggers telemetry (mL/h)"
+	default 10
+
+config PUMP_FLOW_REPORT_DELTA_PERMILLE
+	int "... or relative flow change (per-mille)"
+	default 20
+
+config PUMP_NTP_PERIOD_S
+	int "NTP resync period (s)"
+	default 21600
+
+config PUMP_NTP_RETRY_S
+	int "NTP retry after a failure (s)"
+	default 300
+
+config PUMP_NTP_TIMEOUT_MS
+	int "Wait for one NTP answer (ms)"
+	default 5000
+
+endmenu
+
+# ---------------------------------------------------------------------------
+menu "Defaults of the runtime tunables"
+comment "Changeable at run time (shell, MQTT, HA); these are the values before any is stored"
+
+config PUMP_DEF_V_LH_ML
+	int "v_lh_ml: volume between the L and H trip lines (mL)"
+	default 65
+
+config PUMP_DEF_K_LO_PERMILLE
+	int "k_lo: FILL flow factor (per-mille of q_hat)"
+	default 800
+
+config PUMP_DEF_K_HI_PERMILLE
+	int "k_hi: DRAIN flow factor, H dry (per-mille)"
+	default 1250
+
+config PUMP_DEF_K_HWET_PERMILLE
+	int "k_hwet: DRAIN flow factor, H wet (per-mille)"
+	default 2000
+
+config PUMP_DEF_Q_MIN_MLH
+	int "q_min_mlh: floor of q_hat (mL/h)"
+	default 100
+
+config PUMP_DEF_Q_HAT_MAX_MLH
+	int "q_hat_max_mlh: ceiling of q_hat (mL/h)"
+	default 3000
+
+config PUMP_DEF_Q_EMERG_MLH
+	int "q_emerg_mlh: emergency flow (mL/h)"
+	default 12000
+
+config PUMP_DEF_Q_SAFE_MLH
+	int "q_safe_mlh: sensor-fault flow (mL/h)"
+	default 3000
+
+config PUMP_DEF_EMA_ALPHA_PERMILLE
+	int "ema_alpha: weight of a new measurement (per-mille)"
+	default 300
+
+config PUMP_DEF_BOOST_PERMILLE
+	int "boost_factor: q_hat multiplier when H stays wet (per-mille)"
+	default 1500
+
+config PUMP_DEF_IDLE_PERMILLE
+	int "idle_factor: q_hat multiplier when FILL runs dry (per-mille)"
+	default 700
+
+config PUMP_DEF_NIGHT_CAP_MLH
+	int "night_cap_mlh: night flow cap, 0 = none (mL/h)"
+	default 0
+
+config PUMP_DEF_MAX_BOOSTS
+	int "max_boosts: boosts in one DRAIN before EMERGENCY"
+	default 1
+
+config PUMP_DEF_T_DRAIN_S
+	int "t_drain_s: H wet this long in DRAIN -> boost (s)"
+	default 60
+
+config PUMP_DEF_T_FAIL_S
+	int "t_fail_s: H wet this long in EMERGENCY -> problem (s)"
+	default 45
+
+config PUMP_DEF_V_BELOW_L_ML
+	int "v_below_l_ml: pumped with L dry before IDLE (mL)"
+	default 50
+
+config PUMP_DEF_T_IDLE_S
+	int "t_idle_s: L dry this long in FILL -> IDLE (s)"
+	default 600
+
+config PUMP_DEF_T_SENSOR_FAULT_S
+	int "t_sensor_fault_s: L dry + H wet this long -> fault (s)"
+	default 30
+
+config PUMP_DEF_V_REV_UL
+	int "v_rev_ml: volume per rotor revolution (uL; 1700 = 1.7 mL)"
+	default 1700
+
+config PUMP_DEF_RAMP_MLH_S
+	int "ramp_mlh_s: normal speed ramp (mL/h per s)"
+	default 100
+
+config PUMP_DEF_RAMP_FAST_MLH_S
+	int "ramp_fast_mlh_s: emergency speed ramp (mL/h per s)"
+	default 3000
+
+config PUMP_DEF_HOSE_LIFE_REVS
+	int "hose_life_revs: hose replacement interval, 0 = unknown"
+	default 0
+
+config PUMP_DEF_NIGHT_START_CH
+	int "night_start_h: night start, local (hundredths of an hour; 2200 = 22:00)"
+	default 2200
+
+config PUMP_DEF_NIGHT_END_CH
+	int "night_end_h: night end, local (hundredths of an hour)"
+	default 700
+
+config PUMP_DEF_TZ_CH
+	int "tz_h: UTC offset (hundredths of an hour; -300 = UTC-3, Curitiba)"
+	default -300
+
+config PUMP_DEF_TELE_PERIOD_S
+	int "tele_period_s: MQTT telemetry heartbeat (s)"
+	default 60
+
+config PUMP_DEF_Q_HAT_MLH
+	int "Inflow estimate before the first measurement (mL/h)"
+	default 800
+
+endmenu
+
+endmenu

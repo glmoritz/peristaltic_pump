@@ -17,7 +17,7 @@ behind the AC indoor unit.
 - `pump_dimensions.png`: drawing of the Masterflow 20 (low resolution, values
   read in design.md §4.6).
 
-## State (2026-11-28)
+## State (2026-11-30)
 
 - Phase: **prototype v1 fully designed, nothing printed yet. Firmware M1 + M2
   done**: local control, simulator, shell, and Wi-Fi portal, MQTT + HA
@@ -73,8 +73,16 @@ behind the AC indoor unit.
   the spigot); see design.md §4.6. The pump head is a separate block joined
   only by the hose.
 - Firmware (`firmware/`, README there), on **Zephyr v4.5.0**:
-  - `control.c` is plain C; its closed-loop host test is
-    `make -C firmware/tests/host`. Run it after any control change.
+  - Follows `workspace/docs/firmware-guidelines.md` (outer repo):
+    - init-only `main.c`;
+    - the control thread `ctl_task.c` runs a 100 ms `k_timer` cycle: inputs →
+      compute → actuate → publish;
+    - **no float**: integers in units plus libfixmath `fix16_t`, from the
+      shared `workspace/modules/libfixmath`. The C3 build fails on any float;
+    - every constant in `Kconfig.pump`.
+  - `control.c` is a pure function. Its closed-loop test is a ztest:
+    `west build -p always -b native_sim -d build-test tests/control &&
+    ./build-test/zephyr/zephyr.exe`. Run it after any control change.
   - Build in the container: `west build -b esp32c3_supermini|native_sim`.
     The simulator runs with `zephyr.exe -uart_stdinout` and the `sim …`
     commands.

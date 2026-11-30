@@ -1,6 +1,6 @@
 # Quiet Condensate Peristaltic Pump — Design Document
 
-Status: **draft v0.12** (2026-11-28) — requirements, concept, CAD v1 (`cad/`), electronics ([electronics.md](electronics.md)) and assembly instructions ([assembly/](assembly/README.md)).
+Status: **draft v0.13** (2026-11-30) — requirements, concept, CAD v1 (`cad/`), electronics ([electronics.md](electronics.md)) and assembly instructions ([assembly/](assembly/README.md)).
 This file is the single source of truth for the project and will evolve until
 the working prototype. Values marked **[TBC]** are assumptions waiting for a
 measurement or confirmation; see [Open questions](#11-open-questions).
@@ -507,7 +507,7 @@ before the overflow at 1.5 L/h, and only just before it at 2 L/h. The alarm
 only notifies, so a **taller reservoir (Q10)** remains the real fix.
 
 These rules were tuned against a closed-loop simulation
-(`firmware/tests/host`: reservoir volumes from the CAD, sensor hysteresis, 2 s
+(`firmware/tests/control`, a ztest on native_sim: reservoir volumes from the CAD, sensor hysteresis, 2 s
 debounce, the speed ramp, and a pump that moves 15 % less than V_rev says).
 It runs steady inflow, steps with the AC off, a 0.4–1.6 L/h inverter
 sinusoid (0 emergencies in 48 h), a dead pump, a stuck sensor and a night cap
@@ -597,7 +597,7 @@ EMERGENCY (+120 s) → PROBLEM (+165 s), as in the host test.
 - **To check on the bench**:
   - sensor polarity (Q2; the overlay assumes NPN, wet = low);
   - rotor direction;
-  - V_rev calibration (`pump manual` into a cup).
+  - V_rev calibration (`Calibrate`, then `CalibrateMl`, into a cup).
 
 #### Reuse from `hello_eink`
 
@@ -625,6 +625,33 @@ EMERGENCY (+120 s) → PROBLEM (+165 s), as in the host test.
 - **No MQTT / HA-discovery code exists there.** `hello_eink` talks HTTP to
   LLSS. The MQTT + HA discovery layer is new work, unless the user points to
   another project (Q13).
+
+#### Firmware structure (M2.1, 2026-11-30)
+
+Restructured to the workspace rules
+(`zephyr_container/workspace/docs/firmware-guidelines.md`):
+
+- **`main()` only initialises.** The control law runs in its own thread
+  (`ctl_task.c`, priority 2), released by a 100 ms `k_timer`. Each cycle
+  reads inputs, computes, actuates and publishes, in that order, on the cycle
+  clock. Late starts are counted.
+- **No floating point at all.**
+  - Flows are in mL/h, volumes in µL, times in ms.
+  - q̂ and the gains are libfixmath `fix16_t`. libfixmath is vendored as a
+    shared Zephyr module in `workspace/modules`.
+  - JSON and the shell format from integers, and float printf is off.
+  - The C3 build fails if our code or libfixmath references a soft-float
+    routine.
+  - The controller compiles with `-mgeneral-regs-only` in its test.
+- **Every constant is in Kconfig** (`Kconfig.pump`, and `wifi_prov`'s own
+  Kconfig), including the defaults of the runtime tunables.
+- **Test**: the gcc host test became a ztest suite on native_sim, with an
+  integer plant model.
+  - Results match the float version: q̂ 1188 mL/h at 1 L/h, 0 emergencies on
+    the wavy inflow.
+  - Dead pump at 1.5 L/h: problem at +182 s, overflow at +202 s. The margin
+    depends on where in the saw-tooth the pump dies; it was 63 s in the M1
+    run. The thin 81 mL headroom is the known limit (Q12).
 
 #### Stepper
 
@@ -868,3 +895,4 @@ the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
 | 2026-11-27 | 0.10 | Firmware bootstrap prep. The repo becomes the inner project in `zephyr_container/workspace/projects/` (Q13 decided: `firmware/` here). The container is upgraded to Zephyr **v4.5.0** (`41d10b59`) and the image is built on pcut. C3 board, `adi,tmc2209` (still GPIO-only) and MQTT re-verified on v4.5.0. 2 of `hello_eink`'s patches are obsolete (one fixed upstream, one replaced by an upstream feature) |
 | 2026-11-27 | 0.11 | **Firmware v1 (M1)** in `firmware/`: control loop, TMC2209 step/dir on a hardware timer, debounced sensors, settings/NVS, shell, native_sim reservoir simulator, gcc-only closed-loop tests. §6.3 rewritten from the tests: shorter escalation (81 mL above H), H-rewet/L-redry bounds on q̂, a 50 mL volume budget below L, a latched sensor fault, and a night cap that never blocks draining. Dev image: SDK fetched with curl or from a local `sdk-cache/`, because the lab network resets GitHub release downloads |
 | 2026-11-28 | 0.12 | **Firmware M2**: MQTT + Home Assistant discovery (60 entities, Tasmota topic layout) in a network thread that never blocks the control loop, with edge topics for the level sensors. Tasmota-style commands shared by MQTT and the shell (tunables, network, Wi-Fi, calibration, purge, restart). The captive portal also takes the MQTT settings and times out, so a power cut cannot strand the pump in AP mode. Also: telnet shell, NTP night schedule, calibration routine, buzzer mute button, task watchdog; flash writes moved off the control loop. Tested on native_sim against Mosquitto and Home Assistant 2026.11 |
+| 2026-11-30 | 0.13 | **Firmware M2.1**: restructured to the new workspace firmware guidelines. main() only initialises; a k_timer-paced control thread runs read → compute → actuate → publish. Fixed point everywhere (vendored libfixmath, integers in units) with a build check against float. Every constant in Kconfig. The controller test is now a ztest on native_sim |

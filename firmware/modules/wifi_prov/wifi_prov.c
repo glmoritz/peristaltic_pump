@@ -277,8 +277,8 @@ static void set_default_iface(struct net_if *iface, const char *reason)
  * IP waits stay in exactly one place.
  * ========================================================================= */
 
-#define RECONNECT_BASE_S 2U
-#define RECONNECT_MAX_S  60U
+#define RECONNECT_BASE_S ((uint32_t)CONFIG_WIFI_PROV_RECONNECT_BASE_S)
+#define RECONNECT_MAX_S  ((uint32_t)CONFIG_WIFI_PROV_RECONNECT_MAX_S)
 
 /* Credentials cached from the last sta_connect() so the reconnect thread never
  * has to touch NVS (flash reads need an internal-DRAM destination — see memory
@@ -487,7 +487,7 @@ static int sta_connect(const char *ssid, const char *pass)
 		return ret;
 	}
 
-	if (k_sem_take(&sem_wifi_connected, K_SECONDS(30)) != 0) {
+	if (k_sem_take(&sem_wifi_connected, K_SECONDS(CONFIG_WIFI_PROV_ASSOC_TIMEOUT_S)) != 0) {
 		LOG_WRN("WiFi association timeout");
 		return -ETIMEDOUT;
 	}
@@ -505,9 +505,9 @@ static int sta_connect(const char *ssid, const char *pass)
 	k_poll_event_init(&ip_events[1], K_POLL_TYPE_SEM_AVAILABLE,
 			  K_POLL_MODE_NOTIFY_ONLY, &sem_ip6_ready);
 
-	LOG_INF("Waiting for first IP (v4 or v6) up to 25 s...");
-	if (k_poll(ip_events, ARRAY_SIZE(ip_events), K_SECONDS(25)) < 0) {
-		LOG_WRN("No IP after 25 s — aborting");
+	LOG_INF("Waiting for first IP (v4 or v6) up to %d s...", CONFIG_WIFI_PROV_IP_TIMEOUT_S);
+	if (k_poll(ip_events, ARRAY_SIZE(ip_events), K_SECONDS(CONFIG_WIFI_PROV_IP_TIMEOUT_S)) < 0) {
+		LOG_WRN("No IP after %d s, aborting", CONFIG_WIFI_PROV_IP_TIMEOUT_S);
 		return -ETIMEDOUT;
 	}
 
@@ -521,16 +521,16 @@ static int sta_connect(const char *ssid, const char *pass)
 		k_sem_take(&sem_ip6_ready, K_NO_WAIT);
 	}
 
-	LOG_INF("Got %s — waiting up to 5 s for the other family",
-		got_v4 ? (got_v6 ? "v4+v6" : "v4") : "v6");
+	LOG_INF("Got %s, waiting up to %d s for the other family",
+		got_v4 ? (got_v6 ? "v4+v6" : "v4") : "v6", CONFIG_WIFI_PROV_SECOND_FAMILY_WAIT_S);
 
 	/* Bonus wait for the family that didn't fire yet.  Harmless if
 	 * already taken; just no-op-blocks for up to 5 s otherwise. */
 	if (!got_v4) {
-		k_sem_take(&sem_ip_ready, K_SECONDS(5));
+		k_sem_take(&sem_ip_ready, K_SECONDS(CONFIG_WIFI_PROV_SECOND_FAMILY_WAIT_S));
 	}
 	if (!got_v6) {
-		k_sem_take(&sem_ip6_ready, K_SECONDS(5));
+		k_sem_take(&sem_ip6_ready, K_SECONDS(CONFIG_WIFI_PROV_SECOND_FAMILY_WAIT_S));
 	}
 
 	log_dns_servers();
@@ -609,16 +609,16 @@ static void wifi_reconnect_thread(void *a, void *b, void *c)
 	}
 }
 
-K_THREAD_DEFINE(wifi_reconnect_tid, 3072, wifi_reconnect_thread,
-		NULL, NULL, NULL, 11, 0, 0);
+K_THREAD_DEFINE(wifi_reconnect_tid, CONFIG_WIFI_PROV_RECONNECT_STACK_SIZE, wifi_reconnect_thread,
+		NULL, NULL, NULL, CONFIG_WIFI_PROV_RECONNECT_PRIO, 0, 0);
 
 /* =========================================================================
  * AP mode + DHCP server
  * ========================================================================= */
 
-#define AP_IP_STR   "192.168.4.1"
-#define AP_MASK_STR "255.255.255.0"
-#define AP_POOL_STR "192.168.4.11"
+#define AP_IP_STR   CONFIG_WIFI_PROV_AP_IP
+#define AP_MASK_STR CONFIG_WIFI_PROV_AP_NETMASK
+#define AP_POOL_STR CONFIG_WIFI_PROV_AP_POOL_START
 
 static int ap_enable(const char *ssid)
 {
@@ -671,7 +671,7 @@ static void ap_disable(void)
 	net_dhcpv4_server_stop(iface);
 	net_mgmt(NET_REQUEST_WIFI_AP_DISABLE, iface, NULL, 0);
 
-	/* Drop the manually-bound 192.168.4.1 so a later ap_enable() can
+	/* Drop the manually-bound AP address so a later ap_enable() can
 	 * net_if_ipv4_addr_add() it again without a duplicate-add failure
 	 * that leaves the SAP iface without a usable IPv4 stack.  Silently
 	 * tolerate "not there" — we may be called from a state where the
@@ -682,7 +682,7 @@ static void ap_disable(void)
 		(void)net_if_ipv4_addr_rm(iface, &addr);
 	}
 
-	k_msleep(500);
+	k_msleep(CONFIG_WIFI_PROV_AP_SETTLE_MS);
 }
 
 /* =========================================================================
@@ -738,7 +738,7 @@ static const char OK_RESPONSE[] =
 
 static const char REDIRECT_RESPONSE[] =
 	"HTTP/1.1 302 Found\r\n"
-	"Location: http://192.168.4.1/\r\n"
+	"Location: http://" CONFIG_WIFI_PROV_AP_IP "/\r\n"
 	"Connection: close\r\n"
 	"\r\n";
 
@@ -893,9 +893,9 @@ static bool handle_form(char *body)
 	return true;
 }
 
-#define PORTAL_STACK_SIZE 4096
-#define PORTAL_PRIORITY   12
-#define HTTP_BUF_SIZE     2048
+#define PORTAL_STACK_SIZE CONFIG_WIFI_PROV_PORTAL_STACK_SIZE
+#define PORTAL_PRIORITY   CONFIG_WIFI_PROV_PORTAL_PRIO
+#define HTTP_BUF_SIZE     CONFIG_WIFI_PROV_HTTP_BUF_SIZE
 
 static K_THREAD_STACK_DEFINE(portal_stack, PORTAL_STACK_SIZE);
 static struct k_thread portal_thread_data;
@@ -1047,7 +1047,7 @@ static void portal_stop(void)
 {
 	atomic_set(&portal_running, 0);
 	/* accept() times out every second, so this returns quickly. */
-	k_thread_join(&portal_thread_data, K_SECONDS(5));
+	k_thread_join(&portal_thread_data, K_SECONDS(CONFIG_WIFI_PROV_PORTAL_STOP_S));
 }
 
 /* =========================================================================
@@ -1111,7 +1111,7 @@ static int run_portal(uint32_t timeout_s)
 
 		if (ap_enable(ap_ssid_buf) != 0) {
 			LOG_ERR("ap_enable failed, retrying in 3 s");
-			k_msleep(3000);
+			k_msleep(CONFIG_WIFI_PROV_AP_RETRY_MS);
 			continue;
 		}
 

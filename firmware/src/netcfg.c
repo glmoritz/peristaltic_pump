@@ -71,11 +71,12 @@ const char *netcfg_device_id(void)
 static void defaults(void)
 {
 	memset(&cfg, 0, sizeof(cfg));
-	cfg.mqtt_port = 1883;
-	snprintk(cfg.topic, sizeof(cfg.topic), "condpump_%s", netcfg_device_id());
-	strcpy(cfg.disc_prefix, "homeassistant");
+	cfg.mqtt_port = CONFIG_PUMP_MQTT_DEFAULT_PORT;
+	snprintk(cfg.topic, sizeof(cfg.topic), "%s_%s", CONFIG_PUMP_TOPIC_PREFIX,
+		 netcfg_device_id());
+	snprintk(cfg.disc_prefix, sizeof(cfg.disc_prefix), "%s", CONFIG_PUMP_DISCOVERY_PREFIX);
 	cfg.discovery = true;
-	strcpy(cfg.ntp, "pool.ntp.org");
+	snprintk(cfg.ntp, sizeof(cfg.ntp), "%s", CONFIG_PUMP_NTP_SERVER);
 }
 
 /* MQTT topic level: no wildcards, separators or spaces. */

@@ -1,7 +1,7 @@
 /*
  * Network thread: Wi-Fi, NTP, MQTT + Home Assistant discovery (net.h).
  *
- * Runs at NET_PRIO, below the control loop. It only ever reads the control
+ * Runs at CONFIG_PUMP_NET_PRIO, below the control thread. It only ever reads the control
  * loop's snapshot and event queue (app.h), so a slow broker, a dead Wi-Fi or
  * a blocked socket stall this thread and nothing else.
  */
@@ -9,8 +9,8 @@
 #include "pumpnet.h"
 
 #include <errno.h>
-#include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <zephyr/app_version.h>
@@ -30,17 +30,10 @@
 
 LOG_MODULE_REGISTER(net, LOG_LEVEL_INF);
 
-#define NET_PRIO        10
-#define NET_STACK       6144
-#define POLL_MS         250
-#define CONNACK_MS      10000
-#define BACKOFF_MAX_S   60
-#define NTP_PERIOD_MS   (6LL * 3600 * 1000)
-#define NTP_RETRY_MS    (5LL * 60 * 1000)
-#define SENSOR_MIN_MS   1000 /* on-change telemetry, at most 1/s */
-
-static K_THREAD_STACK_DEFINE(net_stack, NET_STACK);
-static struct k_thread net_thread_data;
+/* All timing and sizing is in Kconfig (menuconfig: "MQTT and Home Assistant"). */
+#define NTP_PERIOD_MS ((int64_t)CONFIG_PUMP_NTP_PERIOD_S * MSEC_PER_SEC)
+#define NTP_RETRY_MS  ((int64_t)CONFIG_PUMP_NTP_RETRY_S * MSEC_PER_SEC)
+#define HEALTHY_SESSION_MS ((int64_t)CONFIG_PUMP_MQTT_HEALTHY_SESSION_S * MSEC_PER_SEC)
 
 static atomic_t shutdown_req;
 static atomic_t mqtt_up;
@@ -49,15 +42,15 @@ static atomic_t mqtt_connects;
 /* MQTT session state: only the net thread touches it. */
 static struct mqtt_client client;
 static struct net_sockaddr_storage broker;
-static uint8_t rx_buf[512];
-static uint8_t tx_buf[512];
+static uint8_t rx_buf[CONFIG_PUMP_MQTT_RX_BUF_SIZE];
+static uint8_t tx_buf[CONFIG_PUMP_MQTT_TX_BUF_SIZE];
 static struct netcfg cfg;
 static bool connected;
 static bool rediscover;
 static uint16_t msg_id;
 
 static char topic_buf[128];
-static char payload[1024];
+static char payload[CONFIG_PUMP_MQTT_PAYLOAD_SIZE];
 static char cmd_in[256];
 static char result[1536];
 
@@ -227,7 +220,7 @@ static void disc_common(struct jw *w, const char *id, const char *name)
 	jw_raw(w, "[\"");
 	jw_escape(w, cfg.topic);
 	jw_raw(w, "\"]");
-	jw_str(w, "name", "Condensate pump");
+	jw_str(w, "name", CONFIG_PUMP_DEVICE_NAME);
 	jw_str(w, "mdl", "Peristaltic condensate pump");
 	jw_str(w, "mf", "DIY");
 	jw_str(w, "sw", APP_VERSION_STRING);
@@ -301,9 +294,18 @@ static void disc_param(struct jw *w, const struct param_desc *d)
 	} else {
 		snprintk(tpl, sizeof(tpl), "{{ value_json.%s }}", d->name);
 		jw_str(w, "val_tpl", tpl);
-		jw_num(w, "min", (double)d->min, 3);
-		jw_num(w, "max", (double)d->max, 3);
-		jw_num(w, "step", (double)d->step, 3);
+		char num[24];
+
+		/* Range and step in the text form, like the values in PARAMS. */
+		params_format(d, d->min, num, sizeof(num));
+		jw_key(w, "min");
+		jw_raw(w, num);
+		params_format(d, d->max, num, sizeof(num));
+		jw_key(w, "max");
+		jw_raw(w, num);
+		params_format(d, d->step, num, sizeof(num));
+		jw_key(w, "step");
+		jw_raw(w, num);
 		jw_str(w, "mode", "box");
 		if (d->unit[0]) {
 			jw_str(w, "unit_of_meas", d->unit);
@@ -453,16 +455,18 @@ static int publish_all(void)
  * finest threshold; the rest go out on any visible change. */
 static bool sensor_changed(const struct app_status *a, const struct app_status *b)
 {
-	float df = fabsf(a->flow_mlh - b->flow_mlh);
-	float tol = fmaxf(10.0f, 0.02f * fmaxf(a->flow_mlh, b->flow_mlh));
+	const int32_t d_flow = abs(a->flow_mlh - b->flow_mlh);
+	const int32_t rel_tol = (MAX(a->flow_mlh, b->flow_mlh) *
+				 CONFIG_PUMP_FLOW_REPORT_DELTA_PERMILLE) / 1000;
+	const int32_t tol = MAX(CONFIG_PUMP_FLOW_REPORT_DELTA_MLH, rel_tol);
 
-	return df >= tol || fabsf(a->q_cmd_mlh - b->q_cmd_mlh) >= 1.0f ||
-	       fabsf(a->q_hat_mlh - b->q_hat_mlh) >= 1.0f ||
-	       a->n_measurements != b->n_measurements || a->manual != b->manual ||
-	       a->calibrating != b->calibrating || a->state != b->state ||
-	       a->muted != b->muted || a->low_raw != b->low_raw || a->high_raw != b->high_raw ||
-	       /* flow reached exactly zero: show the stop, not 9 mL/h */
-	       (a->flow_mlh == 0.0f) != (b->flow_mlh == 0.0f);
+	return (d_flow >= tol) || (a->flow_target_mlh != b->flow_target_mlh) ||
+	       (a->q_hat_mlh != b->q_hat_mlh) || (a->n_measurements != b->n_measurements) ||
+	       (a->manual != b->manual) || (a->calibrating != b->calibrating) ||
+	       (a->state != b->state) || (a->muted != b->muted) || (a->low_raw != b->low_raw) ||
+	       (a->high_raw != b->high_raw) ||
+	       /* the flow reached zero: show the stop, not the last step before it */
+	       ((a->flow_mlh == 0) != (b->flow_mlh == 0));
 }
 
 /* ---- MQTT ------------------------------------------------------------------ */
@@ -646,7 +650,7 @@ static int session(int64_t *next_ntp)
 		return err;
 	}
 
-	int64_t deadline = k_uptime_get() + CONNACK_MS;
+	int64_t deadline = k_uptime_get() + CONFIG_PUMP_MQTT_CONNACK_MS;
 
 	while (!connected && k_uptime_get() < deadline) {
 		err = wait_readable(500);
@@ -703,7 +707,7 @@ static int session(int64_t *next_ntp)
 		}
 
 		/* Inputs: commands, acks, pings. */
-		int r = wait_readable(POLL_MS);
+		int r = wait_readable(CONFIG_PUMP_MQTT_POLL_MS);
 
 		if (r < 0) {
 			err = r;
@@ -754,7 +758,7 @@ static int session(int64_t *next_ntp)
 		bool tele_due = now - last_tele_ms >= (int64_t)g_par.tele_period_s * 1000;
 
 		if (tele_due || ((any_event || sensor_changed(&st, &last_sent)) &&
-				 now - last_sensor_ms >= SENSOR_MIN_MS)) {
+				 now - last_sensor_ms >= CONFIG_PUMP_SENSOR_MIN_INTERVAL_MS)) {
 			err = err ?: pub_sensor(&st, now);
 		}
 		if (tele_due) {
@@ -806,7 +810,7 @@ static void wifi_cb(enum wifi_prov_state state, const char *info)
 	if (state == WIFI_PROV_CONNECTED) {
 		LOG_INF("network up: %s", info);
 	} else if (state == WIFI_PROV_AP_ACTIVE) {
-		LOG_WRN("setup portal open: join Wi-Fi \"%s\", then http://192.168.4.1/", info);
+		LOG_WRN("setup portal open: join Wi-Fi \"%s\", then http://%s/", info, CONFIG_WIFI_PROV_AP_IP);
 	}
 }
 
@@ -821,7 +825,6 @@ static void net_thread(void *a, void *b, void *c)
 	int64_t next_ntp = 0;
 	uint32_t backoff_s = 1;
 
-	(void)netcfg_init();
 	wifi_prov_init(wifi_cb);
 	wifi_prov_set_fields(portal_fields, ARRAY_SIZE(portal_fields), portal_get, portal_set);
 	wifi_prov_start(); /* returns once connected; later drops self-heal */
@@ -850,20 +853,22 @@ static void net_thread(void *a, void *b, void *c)
 			continue;
 		}
 		/* A session that lasted a while was healthy: start over. */
-		if (k_uptime_get() - started > 60 * 1000) {
+		if (k_uptime_get() - started > HEALTHY_SESSION_MS) {
 			backoff_s = 1;
 		}
 		LOG_INF("MQTT retry in %u s", backoff_s);
 		k_sleep(K_SECONDS(backoff_s));
-		backoff_s = MIN(backoff_s * 2, BACKOFF_MAX_S);
+		backoff_s = MIN(backoff_s * 2u, (uint32_t)CONFIG_PUMP_MQTT_BACKOFF_MAX_S);
 	}
 }
 
+/* Defined here, started by main once the configuration is loaded. */
+K_THREAD_DEFINE(net_tid, CONFIG_PUMP_NET_STACK_SIZE, net_thread, NULL, NULL, NULL,
+		CONFIG_PUMP_NET_PRIO, 0, SYS_FOREVER_MS);
+
 void pumpnet_start(void)
 {
-	k_thread_create(&net_thread_data, net_stack, K_THREAD_STACK_SIZEOF(net_stack), net_thread,
-			NULL, NULL, NULL, NET_PRIO, 0, K_NO_WAIT);
-	k_thread_name_set(&net_thread_data, "net");
+	k_thread_start(net_tid);
 }
 
 void pumpnet_shutdown(void)

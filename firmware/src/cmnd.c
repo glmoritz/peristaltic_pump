@@ -9,6 +9,8 @@
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 
+#include <fix16.h>
+
 #include "app.h"
 #include "netcfg.h"
 #include "params.h"
@@ -20,9 +22,7 @@ LOG_MODULE_REGISTER(cmnd, LOG_LEVEL_INF);
 
 /* The shell and the MQTT thread may both call in; commands are rare. */
 static K_MUTEX_DEFINE(lock);
-static char tmp[1024];
-
-#define PURGE_Q_MLH 3000.0f
+static char tmp[CONFIG_PUMP_MQTT_PAYLOAD_SIZE];
 
 struct cmd {
 	const char *name;
@@ -38,12 +38,22 @@ static int error(struct jw *w, const char *name, const char *hint)
 	return -EINVAL;
 }
 
-static bool to_float(const char *s, float *v)
+/* Whole number in [lo, hi], followed by the end or a space. *rest points
+ * after it. strtol reports errors, unlike atoi (MISRA 21.7). */
+static bool parse_int(const char *s, int32_t lo, int32_t hi, int32_t *v, const char **rest)
 {
-	char *end;
+	char *end = NULL;
+	const long n = strtol(s, &end, 10);
+	const bool ok = (end != s) && ((*end == '\0') || isspace((unsigned char)*end)) &&
+			(n >= lo) && (n <= hi);
 
-	*v = strtof(s, &end);
-	return end != s && (*end == '\0' || isspace((unsigned char)*end));
+	if (ok) {
+		*v = (int32_t)n;
+		if (rest != NULL) {
+			*rest = end;
+		}
+	}
+	return ok;
 }
 
 static int c_status(const char *name, const char *pl, struct jw *w)
@@ -77,25 +87,31 @@ static int c_params(const char *name, const char *pl, struct jw *w)
 static int c_manual(const char *name, const char *pl, struct jw *w)
 {
 	struct app_status st;
+	int rc = 0;
 
-	if (*pl) {
-		char *end;
-		float q = strtof(pl, &end);
-		unsigned long s = strtoul(end, NULL, 10);
+	if (*pl != '\0') {
+		const char *rest = pl;
+		int32_t q_mlh = 0;
+		int32_t s = CONFIG_PUMP_MANUAL_DEFAULT_S;
 
-		if (end == pl || q < 0.0f || q > 30000.0f) {
-			return error(w, name, "Manual <mL/h> [seconds, default 600]");
+		if (!parse_int(pl, 0, 30000, &q_mlh, &rest) ||
+		    ((*rest != '\0') && !parse_int(rest, 1, CONFIG_PUMP_MANUAL_MAX_S, &s, NULL))) {
+			rc = error(w, name, "Manual <mL/h> [seconds]");
+		} else {
+			app_manual(q_mlh, (uint32_t)s);
+			/* let the control thread take it, so the answer shows it */
+			k_msleep(2 * CONFIG_PUMP_CYCLE_MS);
 		}
-		app_manual(q, s ? (uint32_t)s : 600U);
-		k_msleep(2 * CONFIG_PUMP_TICK_MS); /* let the loop take it */
 	}
-	app_get_status(&st);
-	jw_obj_open(w, name);
-	jw_bool(w, "on", st.manual);
-	jw_num(w, "q", (double)st.manual_q_mlh, 0);
-	jw_int(w, "left", st.manual_left_s);
-	jw_obj_close(w);
-	return 0;
+	if (rc == 0) {
+		app_get_status(&st);
+		jw_obj_open(w, name);
+		jw_bool(w, "on", st.manual);
+		jw_int(w, "q", st.manual_q_mlh);
+		jw_int(w, "left", st.manual_left_s);
+		jw_obj_close(w);
+	}
+	return rc;
 }
 
 static int c_auto(const char *name, const char *pl, struct jw *w)
@@ -108,48 +124,57 @@ static int c_auto(const char *name, const char *pl, struct jw *w)
 
 static int c_purge(const char *name, const char *pl, struct jw *w)
 {
-	unsigned long s = *pl ? strtoul(pl, NULL, 10) : 60;
+	int32_t s = CONFIG_PUMP_PURGE_DEFAULT_S;
+	int rc = 0;
 
-	if (s == 0 || s > 3600) {
-		return error(w, name, "Purge [seconds, default 60]");
+	if ((*pl != '\0') && !parse_int(pl, 1, CONFIG_PUMP_MANUAL_MAX_S, &s, NULL)) {
+		rc = error(w, name, "Purge [seconds]");
+	} else {
+		app_manual(CONFIG_PUMP_PURGE_FLOW_MLH, (uint32_t)s);
+		jw_obj_open(w, name);
+		jw_int(w, "q", CONFIG_PUMP_PURGE_FLOW_MLH);
+		jw_int(w, "seconds", s);
+		jw_obj_close(w);
 	}
-	app_manual(PURGE_Q_MLH, (uint32_t)s);
-	jw_obj_open(w, name);
-	jw_num(w, "q", (double)PURGE_Q_MLH, 0);
-	jw_int(w, "seconds", (long long)s);
-	jw_obj_close(w);
-	return 0;
+	return rc;
 }
 
 static int c_calibrate(const char *name, const char *pl, struct jw *w)
 {
-	float revs = 20.0f;
+	int32_t revs = CONFIG_PUMP_CALIB_DEFAULT_REVS;
+	int rc = 0;
 
-	if (*pl && !to_float(pl, &revs)) {
-		return error(w, name, "Calibrate [revolutions, default 20]");
+	if (((*pl != '\0') && !parse_int(pl, 1, 500, &revs, NULL)) || (app_calibrate(revs) != 0)) {
+		rc = error(w, name, "Calibrate [revolutions, 1 to 500]");
+	} else {
+		jw_obj_open(w, name);
+		jw_int(w, "revolutions", revs);
+		jw_str(w, "next", "measure the water, then CalibrateMl <mL>");
+		jw_obj_close(w);
 	}
-	if (app_calibrate(revs)) {
-		return error(w, name, "1 to 500 revolutions");
-	}
-	jw_obj_open(w, name);
-	jw_num(w, "revolutions", (double)revs, 1);
-	jw_str(w, "next", "measure the water, then CalibrateMl <mL>");
-	jw_obj_close(w);
-	return 0;
+	return rc;
 }
 
 static int c_calibrate_ml(const char *name, const char *pl, struct jw *w)
 {
-	float ml, v;
+	/* "85.5" mL -> 85500 uL, parsed by libfixmath (no float). */
+	const fix16_t ml = fix16_from_str(pl);
+	int32_t v_rev_ul = 0;
+	int rc;
 
-	if (!to_float(pl, &ml)) {
-		return error(w, name, "CalibrateMl <mL collected>");
+	if ((ml == fix16_overflow) || (ml <= 0)) {
+		rc = error(w, name, "CalibrateMl <mL collected>");
+	} else {
+		const int32_t ul = (int32_t)fix16_to_int(fix16_smul(ml, fix16_from_int(1000)));
+
+		if (app_calibrate_collected(ul, &v_rev_ul) != 0) {
+			rc = error(w, name, "run Calibrate first and wait for it to finish");
+		} else {
+			jw_dec(w, "v_rev_ml", v_rev_ul, 3u);
+			rc = 0;
+		}
 	}
-	if (app_calibrate_ml(ml, &v)) {
-		return error(w, name, "run Calibrate first and wait for it to finish");
-	}
-	jw_num(w, "v_rev_ml", (double)v, 3);
-	return 0;
+	return rc;
 }
 
 static int c_simple(const char *name, const char *pl, struct jw *w)
@@ -166,11 +191,16 @@ static int c_simple(const char *name, const char *pl, struct jw *w)
 
 static int c_test_alarm(const char *name, const char *pl, struct jw *w)
 {
-	unsigned long s = *pl ? strtoul(pl, NULL, 10) : 3;
+	int32_t s = 3;
+	int rc = 0;
 
-	app_test_alarm((uint32_t)s);
-	jw_str(w, name, "Done");
-	return 0;
+	if ((*pl != '\0') && !parse_int(pl, 1, CONFIG_PUMP_TEST_ALARM_MAX_S, &s, NULL)) {
+		rc = error(w, name, "TestAlarm [seconds]");
+	} else {
+		app_test_alarm((uint32_t)s);
+		jw_str(w, name, "Done");
+	}
+	return rc;
 }
 
 static int c_restart(const char *name, const char *pl, struct jw *w)
@@ -223,7 +253,7 @@ static int c_time(const char *name, const char *pl, struct jw *w)
 	char t[24];
 
 	ARG_UNUSED(pl);
-	timesync_format(g_par.tz_h, t, sizeof(t));
+	timesync_format(g_par.tz_ch, t, sizeof(t));
 	jw_str(w, name, t[0] ? t : "not set");
 	return 0;
 }
@@ -233,14 +263,14 @@ static int c_backlog(const char *name, const char *pl, struct jw *w);
 static const struct cmd cmds[] = {
 	{"Status", c_status, "everything"},
 	{"Params", c_params, "all tunables"},
-	{"Manual", c_manual, "<mL/h> [s]  fixed flow (default 600 s)"},
+	{"Manual", c_manual, "<mL/h> [s]  fixed flow for a while"},
 	{"Auto", c_auto, "back to automatic control"},
-	{"Purge", c_purge, "[s]  3 L/h for s seconds (default 60)"},
-	{"Calibrate", c_calibrate, "[rev]  turn rev revolutions into a cup (default 20)"},
+	{"Purge", c_purge, "[s]  run at the purge flow for a while"},
+	{"Calibrate", c_calibrate, "[rev]  turn rev revolutions into a cup"},
 	{"CalibrateMl", c_calibrate_ml, "<mL>  sets v_rev_ml from the last Calibrate"},
 	{"HoseReplaced", c_simple, "reset the hose revolution counter"},
 	{"Save", c_simple, "store q_hat and the counters now"},
-	{"TestAlarm", c_test_alarm, "[s]  beep for s seconds (default 3)"},
+	{"TestAlarm", c_test_alarm, "[s]  beep for s seconds"},
 	{"Restart", c_restart, "1  reboot"},
 	{"WifiConfig", c_wificonfig, "2  reboot into the Wi-Fi setup portal"},
 	{"SSId", c_ssid, "[ssid]  Wi-Fi network (applied at restart)"},
@@ -350,20 +380,16 @@ static int run(const char *cmd, const char *payload, struct jw *w, bool nested)
 		}
 	}
 
-	if (d) {
-		if (*pl) {
-			int err = params_set(d->name, pl);
+	if (d != NULL) {
+		char text[24];
 
-			if (err == -EINVAL) {
-				return error(w, d->name, d->kind == PARAM_BOOL ? "0/1/on/off/toggle"
-									       : "out of range");
-			}
+		if ((*pl != '\0') && (params_set(d->name, pl) == -EINVAL)) {
+			return error(w, d->name, (d->kind == PARAM_BOOL) ? "0/1/on/off/toggle"
+									  : "invalid or out of range");
 		}
-		if (d->kind == PARAM_FLOAT) {
-			jw_num(w, d->name, (double)params_value(d), 3);
-		} else {
-			jw_int(w, d->name, (long long)params_value(d));
-		}
+		params_format(d, *d->ptr, text, sizeof(text));
+		jw_key(w, d->name);
+		jw_raw(w, text);
 		return 0;
 	}
 

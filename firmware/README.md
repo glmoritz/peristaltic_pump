@@ -6,44 +6,207 @@ Zephyr v4.5.0 application for the ESP32-C3 SuperMini on the pump perfboard
 [design.md §6.5](../docs/design.md#mqtt--home-assistant-discovery-m2-2026-11-28).
 
 - M1: local control loop, simulator, shell.
-- M2 (this): Wi-Fi provisioning, MQTT + Home Assistant discovery,
+- M2: Wi-Fi provisioning, MQTT + Home Assistant discovery,
   Tasmota-style commands, NTP night mode, calibration.
+- M2.1 (this): restructured to the workspace firmware guidelines: init-only
+  main, a deterministic control thread, fixed point (libfixmath) instead of
+  float, every constant in Kconfig, ztest.
 - Next: the TMC2209 UART module (M3).
 
 ## Layout
 
+Follows [`workspace/docs/firmware-guidelines.md`](../../../docs/firmware-guidelines.md):
+- `main()` only initialises;
+- the control thread runs a `k_timer`-paced read → compute → actuate →
+  publish cycle;
+- **no float anywhere**: integers in units, plus libfixmath `fix16_t`;
+- every constant is in Kconfig (`Kconfig.pump`, `west build -t menuconfig`).
+
 | File | Role |
 |------|------|
-| `src/control.[ch]` | Level controller: FILL/DRAIN saw-tooth, inflow estimate q̂, escalation, alarms. Plain C, no Zephyr |
-| `src/pump.[ch]` | Flow (mL/h) → ramped microstep rate; pumped volume from the real motor position |
-| `src/level.[ch]` | 2 s debounce of the two sensors |
+| `src/main.c` | Start-up only: configuration, storage queue, control init + thread, network thread |
+| `src/ctl_task.c` | **Control thread**: the 100 ms cycle, 0 wait, 1 inputs, 2 compute, 3 actuate, 4 publish; requests from other threads; watchdog |
+| `src/control.[ch]` | Level controller (pure function): FILL/DRAIN saw-tooth, inflow estimate q̂ in `fix16_t`, escalation, alarms |
+| `src/pump.[ch]` | Flow (mL/h) ↔ motor microsteps: `pump_read()` (input), `pump_actuate()` (ramp + step interval) |
+| `src/level.[ch]` | Sensor debounce |
 | `src/hw.h` | Hardware backends: `motor_stepper.c` + `level_gpio.c` on the device, `sim.c` on native_sim |
-| `src/params.[ch]` | Tunables, q̂ and counters in settings/NVS |
-| `src/main.c` | 100 ms control loop, manual/calibration, buzzer and button, watchdog, snapshot + event queue for observers |
-| `src/app.h` | The only interface between the control loop and everything else |
+| `src/params.[ch]` | Runtime tunables (defaults from Kconfig) and saved state, in settings/NVS |
+| `src/persist.[ch]` | Storage work queue: flash writes and reboots, off the control thread |
+| `src/app.h` | The only interface between the control thread and everything else |
 | `src/pumpnet.[ch]` | Network thread: Wi-Fi, NTP, MQTT session, HA discovery, telemetry |
 | `src/cmnd.[ch]` | Tasmota-style command table, shared by MQTT and the shell |
-| `src/report.[ch]` | JSON reports (SENSOR, STATE, PARAMS) and a small JSON writer |
+| `src/report.[ch]` | JSON reports (SENSOR, STATE, PARAMS), integer formatting |
 | `src/netcfg.[ch]` | MQTT / topic / NTP settings |
 | `src/timesync.[ch]` | SNTP, local time, night window |
-| `src/app_shell.c` | `pump …`, `cmnd …` and `sim …` shell commands |
-| `modules/wifi_prov` | Station + captive portal, adapted from hello_eink (extra fields, timeout) |
+| `src/fxutil.h` | Glue between integers and libfixmath |
+| `src/app_shell.c` | `pump status/params/set`, `cmnd …`, `sim …` |
+| `Kconfig.pump` | All build-time constants, also used by the test |
+| `cmake/check_no_float.cmake` | Fails the C3 build if our code or libfixmath uses floating point |
+| `modules/wifi_prov` | Station + captive portal, adapted from hello_eink; its own Kconfig |
 | `modules/wifi_prov_sim` | Its native_sim stub (the host's network) |
 | `boards/esp32c3_supermini.*` | Pins (design.md §5.2), TMC2209 + step/dir on timer0, Wi-Fi, telnet |
-| `tests/host/` | Closed-loop test of `control.c` against a simulated reservoir (gcc only) |
+| `tests/control` | ztest: closed-loop test of `control.c` against a simulated reservoir (native_sim) |
+
+The shared library `workspace/modules/libfixmath` is found through
+`WORKSPACE_MODULES` (default `../../../modules` from this directory).
 
 ### Threads
 
-| Thread | Priority | Can block on |
-|--------|----------|--------------|
-| `main`: control loop | 0 | nothing: spinlock copies, queue puts without waiting |
-| `net`: Wi-Fi, NTP, MQTT | 10 | sockets, DNS |
-| `store` work queue | 13 | flash (q̂, counters), reboot |
+| Thread | Priority (Kconfig) | Can block on |
+|--------|--------------------|--------------|
+| control (`ctl_task.c`) | `PUMP_CONTROL_PRIO` = 2 | nothing: spinlock copies, queue puts without waiting |
+| net (`pumpnet.c`) | `PUMP_NET_PRIO` = 10 | sockets, DNS |
+| store work queue (`persist.c`) | `PUMP_STORE_PRIO` = 13 | flash (q̂, counters), reboot |
 | shell (serial, telnet) | lowest | anything |
 
-A broker or Wi-Fi outage stalls `net` and nothing else. Level edges queued
-while MQTT is down are dropped (and counted); the full state is republished
-on reconnect. The task watchdog resets the chip if the loop stalls for 3 s.
+The order is checked at build time.
+- A broker or Wi-Fi outage stalls `net` and nothing else.
+- Level edges queued while MQTT is down are dropped (and counted); the full
+  state is republished on reconnect.
+- A cycle that starts late is counted (`cycle_overruns` in STATE).
+- The task watchdog resets the chip if a cycle does not finish within 3 s.
+
+### Numbers
+
+| Quantity | Type, unit |
+|----------|-----------|
+| flows | `int32_t` mL/h (`_mlh`); q̂ and its math in `fix16_t` mL/h |
+| volumes | `int64_t` µL (`_ul`) accumulators, `int32_t` mL (`_ml`) tunables |
+| gains (k_lo, ema_alpha ...) | `fix16_t`, Kconfig defaults in per-mille |
+| times | `int64_t` ms (`_ms`), `int32_t` s (`_s`) |
+| motor | `int64_t` microsteps, step interval in ns |
+| hours (night window, UTC offset) | `int32_t` hundredths of an hour (`_ch`), shown as `22.50` |
+
+## How the controller works
+
+The code is `src/control.c`, and the same explanation is at the top of that
+file. Default values are in brackets; all of them are runtime tunables
+(`pump set`, MQTT), with defaults in menuconfig.
+
+### The problem
+
+The pump should run all the time, quietly, at the same flow as the condensate
+coming in. That inflow `q_in` is unknown and follows the AC load (about
+0.2–2 L/h). The reservoir has only two on/off sensors, **L** (low) and
+**H** (high), with no level reading in between.
+
+### q̂ and the saw-tooth
+
+**q̂** is the controller's estimate of `q_in`, in mL/h. It is the only real
+memory of the controller and is saved to flash. The pump flow is always a
+multiple of q̂:
+
+| State | Pump flow | Level |
+|-------|-----------|-------|
+| FILL | `k_lo` · q̂ [0.80] | rises slowly towards H |
+| DRAIN, H dry | `k_hi` · q̂ [1.25] | falls slowly towards L |
+| DRAIN, H wet | `k_hwet` · q̂ [2.0] | gets off H quickly |
+
+```
+          FILL k_lo·q̂           DRAIN k_hi·q̂               FILL
+   H . . . . . . . . . . . /\ . . . . . . . . . . . . . . . . . . .
+                         /    \
+                       /         \
+                     /              \
+   L . . . . . . . / . . . . . . . . . \ . . . . . . . . . . . . . .
+                 ^ L wet      ^ H wet ^ H dry    ^ L dry
+                 |<-- rise -->|       |<-- fall ->|
+```
+
+With a correct q̂ the level drifts up and down between the sensors forever.
+The motor only moves between two close speeds and never starts or stops.
+
+### Every crossing measures the inflow
+
+The water in the reservoir changes by what comes in minus what is pumped,
+`dV/dt = q_in − q_pump`. Between the sensors there is a known volume
+`V_LH` [65 mL, from the CAD]. Integrating over a crossing of duration `t`:
+
+| Crossing | Balance | Inflow |
+|----------|---------|--------|
+| rise, L wet → H wet | `+V_LH = q_in·t − V_pumped` | `q_in = (V_pumped + V_LH) / t` |
+| fall, H dry → L dry | `−V_LH = q_in·t − V_pumped` | `q_in = (V_pumped − V_LH) / t` |
+
+- `V_pumped` is what the motor actually moved (microsteps → µL), not
+  speed × time. Ramps and night caps during the crossing therefore don't
+  matter.
+- A rise is timed wet edge to wet edge and a fall dry edge to dry edge, so
+  the sensor hysteresis and the 2 s debounce shift both ends equally and
+  cancel.
+- Crossings shorter than 20 s (`PUMP_MIN_MEAS_S`) are ignored as chatter.
+
+Each measurement is blended into q̂ with an exponential moving average:
+
+```
+q̂ := q̂ + ema_alpha · (q_meas − q̂)        ema_alpha [0.3]
+```
+
+Each crossing removes 30 % of the error: q̂ is within ~12 % of a new inflow
+after 6 crossings, and one odd crossing moves q̂ by only 30 % of its error.
+q̂ is kept within `[q_min_mlh, q_hat_max_mlh]` [100, 3000 mL/h].
+
+### Worked example
+
+The AC now produces 1000 mL/h, but q̂ is still 800 mL/h.
+
+1. **FILL** at 0.8 × 800 = 640 mL/h. The level rises at 360 mL/h and
+   takes 65 / 360 h = **650 s** from L to H. The motor moved 115.6 mL.
+   Measurement: (115.6 + 65) mL / 650 s = **1000 mL/h**.
+   q̂ := 800 + 0.3 × 200 = **860**.
+2. **DRAIN** at 1.25 × 860 = 1075 mL/h. The level falls at 75 mL/h and
+   takes **52 min** from H to L. Measurement: again 1000 mL/h.
+   q̂ := 860 + 0.3 × 140 = **902**.
+3. The following crossings give 931, 952, 966, 977 … → 1000.
+
+In steady state at 1 L/h, the level takes 19.5 min to rise and 15.6 min to
+fall, so the speed swings between 800 and 1250 mL/h about every 35 min.
+`k_lo` and `k_hi` closer to 1 mean smaller speed swings, but slower cycles
+and fewer measurements.
+
+### When a crossing fails
+
+If the inflow changes a lot, the level turns around before it reaches the
+other sensor. That is no measurement, but it is an inequality, and q̂ is
+corrected at once:
+
+| What happened | What it proves | Action |
+|---------------|----------------|--------|
+| FILL: L dries again after it had been wet | `q_in < k_lo·q̂` | q̂ := k_lo·q̂, keep filling, slower |
+| DRAIN: H gets wet again after it had dried | `q_in > k_hi·q̂` | q̂ := k_hi·q̂, keep draining, faster |
+
+### Too much water: escalation
+
+There are only ~81 mL above H before the overflow (about 3 min at
+1.5 L/h), so a wet H is handled quickly:
+
+1. While H is wet, DRAIN pumps `k_hwet`·q̂ [2×].
+2. H still wet after `t_drain_s` [60 s]: q̂ ×= `boost_factor` [1.5], at
+   most `max_boosts` [1] times.
+3. Still wet `t_drain_s` after that: **EMERGENCY**, full speed
+   (`q_emerg_mlh` [12 L/h], fast ramp) until L is dry. The fall measured
+   there is blended into q̂ as usual.
+4. Still wet `t_fail_s` [45 s] at full speed: the pump cannot move water
+   (hose, motor, clog), so **problem** turns on in Home Assistant, and the
+   buzzer sounds.
+
+### No water: IDLE
+
+In FILL with L dry, the motor stops (**IDLE**) after `v_below_l_ml`
+[50 of the 77 mL below L] has been pumped, or after `t_idle_s` [10 min],
+whichever comes first. That means the AC is off. Stopping avoids drawing air
+and gurgling. q̂ ×= `idle_factor` [0.7], and the pump restarts in FILL when
+L is wet again.
+
+The other cases (an impossible sensor pair, the night cap) are in
+[design.md §6.3](../docs/design.md#63-exceptions).
+
+### Why q̂ is fixed point
+
+The C3 has no FPU, so there is no float. q̂ and the gains are libfixmath
+`fix16_t` (Q16.16, saturating operations), and the pump gets whole mL/h.
+q̂ keeps a fraction of a mL/h on purpose. In whole mL/h,
+`0.3 · (q_meas − q̂)` rounds to 0 once the error is below ~2 mL/h, and the
+average would stop short of the measurement; the ztest caught this.
 
 ## Build
 
@@ -53,6 +216,7 @@ In the dev container (`zephyr_container`, image with Zephyr v4.5.0):
 cd /workspace/projects/peristaltic_pump/firmware
 west build -b esp32c3_supermini -d build-esp32c3_supermini .   # the pump
 west build -b native_sim        -d build-native_sim .          # simulator
+west build -d build-esp32c3_supermini -t menuconfig            # every constant
 west flash -d build-esp32c3_supermini
 ```
 
@@ -64,11 +228,11 @@ hal_espressif"*, the image was built with a blob download dropped (pcut's
 network). Rebuild the image (the Dockerfile now fails on that), or fetch the
 blob once in the container.
 
-Host test of the controller (no Zephyr needed):
+Controller test (ztest, simulated time: 5 scenarios over days in 0.2 s):
 
 ```sh
-make -C tests/host            # all scenarios
-tests/host/test_control wavy  # trace one scenario
+west build -p always -b native_sim -d build-test tests/control
+./build-test/zephyr/zephyr.exe
 ```
 
 ## First setup of the pump
@@ -185,7 +349,7 @@ sim volume 150         # put the level above H
 sim dead 1             # hose slipped: motor turns, no water moves
 pump params
 pump set k_lo 0.85
-pump manual 3000 60    # 3 L/h for 60 s, then back to automatic
+cmnd Manual 3000 60    # 3 L/h for 60 s, then back to automatic
 ```
 
 The network is the host's (offloaded sockets), so MQTT works against any

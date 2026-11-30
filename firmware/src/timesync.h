@@ -5,6 +5,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 /* One SNTP query; sets the realtime clock. Blocks up to a few seconds:
  * network thread only. */
@@ -13,14 +14,16 @@ int timesync_now(const char *server);
 /* The realtime clock has been set since boot. */
 bool timesync_valid(void);
 
-/* Local time of day in hours [0, 24), for UTC + tz_h. False if not valid. */
-bool timesync_local_hours(float tz_h, float *hours);
+/* Local time of day in hundredths of an hour [0, 2400), for a UTC offset
+ * in hundredths of an hour (-300 = UTC-3). False if the clock is not set.
+ * Never blocks: the control thread calls it. */
+bool timesync_local_ch(int32_t tz_ch, int32_t *ch_of_day);
 
-/* "2026-11-28T22:15:03" local time, or "" when not valid. */
-void timesync_format(float tz_h, char *buf, size_t len);
+/* "2026-11-28T22:15:03" local time, or "" when not set. */
+void timesync_format(int32_t tz_ch, char *buf, size_t len);
 
-/* h inside [start, end), wrapping midnight when start > end; never when
- * start == end. */
-bool timesync_in_window(float h, float start, float end);
+/* t inside [start, end), wrapping midnight when start > end; never when
+ * start == end. All in hundredths of an hour. */
+bool timesync_in_window(int32_t t_ch, int32_t start_ch, int32_t end_ch);
 
 #endif /* PUMP_TIMESYNC_H_ */

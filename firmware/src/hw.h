@@ -1,6 +1,6 @@
 /*
  * Hardware backends. Implemented by motor_stepper.c + level_gpio.c on the
- * device, and by sim.c on native_sim (CONFIG_PUMP_SIM).
+ * device, and by sim.c on native_sim (CONFIG_PUMP_SIM). Integers only.
  */
 
 #ifndef PUMP_HW_H_
@@ -11,10 +11,11 @@
 
 int motor_hw_init(void);
 
-/* Microsteps per second, > 0 runs forward; 0 stops and de-energises. */
-int motor_hw_set_speed(float usteps_per_s);
+/* Run forward with this time between microsteps (ns); 0 stops the motor
+ * and de-energises it. */
+int motor_hw_set_interval_ns(uint64_t interval_ns);
 
-/* Cumulative microsteps since boot. */
+/* Microsteps made since boot. */
 int64_t motor_hw_position(void);
 
 int level_hw_init(void);

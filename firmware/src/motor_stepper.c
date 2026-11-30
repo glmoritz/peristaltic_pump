@@ -37,51 +37,34 @@ int motor_hw_init(void)
 	return stepper_ctrl_set_reference_position(motion, 0);
 }
 
-int motor_hw_set_speed(float usteps_per_s)
+int motor_hw_set_interval_ns(uint64_t interval_ns)
 {
-	int err;
+	int err = 0;
 
-	if (usteps_per_s <= 0.0f) {
+	if (interval_ns == 0u) {
 		if (running) {
 			err = stepper_ctrl_stop(motion);
-			if (err) {
-				return err;
-			}
-			running = false;
+			running = (err != 0);
 		}
-		if (enabled) {
+		if ((err == 0) && enabled) {
 			/* De-energise: no hold current, no heat in the wall. */
 			err = stepper_disable(drv);
-			if (err) {
-				return err;
-			}
-			enabled = false;
+			enabled = (err != 0);
 		}
-		return 0;
-	}
-
-	if (!enabled) {
-		err = stepper_enable(drv);
-		if (err) {
-			return err;
+	} else {
+		if (!enabled) {
+			err = stepper_enable(drv);
+			enabled = (err == 0);
 		}
-		enabled = true;
-	}
-
-	err = stepper_ctrl_set_microstep_interval(motion,
-						  (uint64_t)(1e9f / usteps_per_s));
-	if (err) {
-		return err;
-	}
-
-	if (!running) {
-		err = stepper_ctrl_run(motion, STEPPER_CTRL_DIRECTION_POSITIVE);
-		if (err) {
-			return err;
+		if (err == 0) {
+			err = stepper_ctrl_set_microstep_interval(motion, interval_ns);
 		}
-		running = true;
+		if ((err == 0) && !running) {
+			err = stepper_ctrl_run(motion, STEPPER_CTRL_DIRECTION_POSITIVE);
+			running = (err == 0);
+		}
 	}
-	return 0;
+	return err;
 }
 
 int64_t motor_hw_position(void)

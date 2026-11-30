@@ -11,4 +11,8 @@ config WIFI_PROV_NAME
 	string "Device name"
 	default "Device"
 
+config WIFI_PROV_AP_IP
+	string "Portal access point address (unused on native_sim)"
+	default "192.168.4.1"
+
 endif

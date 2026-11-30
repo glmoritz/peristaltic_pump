@@ -1,6 +1,9 @@
 /*
- * Pump flow layer: commanded flow (mL/h) -> ramped motor speed, and the
- * pumped volume integrated from the real motor position.
+ * Pump layer: flow (mL/h) <-> motor microsteps. Integers only.
+ *
+ * Split along the control cycle:
+ *   pump_read()     input stage:  motor position -> pumped volume
+ *   pump_actuate()  output stage: ramp the flow, program the motor
  */
 
 #ifndef PUMP_PUMP_H_
@@ -9,18 +12,22 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/* Microsteps per rotor revolution. */
+#define PUMP_USTEPS_PER_REV (CONFIG_PUMP_STEPS_PER_REV * CONFIG_PUMP_MICROSTEPS)
+
 int pump_init(void);
 
-/* New target flow. fast = emergency ramp. */
-void pump_set_flow(float q_mlh, bool fast);
+/* Input stage: read the motor position, accumulate the pumped volume. */
+void pump_read(void);
 
-/* Advance the ramp and the volume integral. Call every control tick. */
-void pump_tick(int64_t now_ms);
+/* Output stage: move the running flow one cycle's ramp towards target_mlh
+ * (fast = emergency ramp) and program the motor if the speed changed. */
+void pump_actuate(int32_t target_mlh, bool fast);
 
-float pump_flow_mlh(void);   /* current (ramped) flow */
-float pump_target_mlh(void);
-float pump_rpm(void);
-double pump_pumped_ml(void); /* since boot */
-double pump_revs(void);      /* since boot */
+int32_t pump_flow_mlh(void);   /* flow being run now (ramped) */
+int32_t pump_target_mlh(void); /* flow asked for */
+int64_t pump_pumped_ul(void);  /* volume moved since boot, at the current v_rev */
+int64_t pump_usteps(void);     /* microsteps since boot */
+int32_t pump_rpm_centi(void);  /* rotor speed, hundredths of RPM (telemetry) */
 
 #endif /* PUMP_PUMP_H_ */

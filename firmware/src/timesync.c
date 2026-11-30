@@ -11,15 +11,15 @@
 
 LOG_MODULE_REGISTER(timesync, LOG_LEVEL_INF);
 
-#define NTP_TIMEOUT_MS 5000
-#define MIN_VALID_UNIX 1735689600LL /* 2025-01-01 */
+/* Sanity bound on an NTP answer (a fact, not a setting): 2025-01-01. */
+#define MIN_VALID_UNIX 1735689600LL
 
 static atomic_t valid;
 
 int timesync_now(const char *server)
 {
 	struct sntp_time t;
-	int err = sntp_simple(server, NTP_TIMEOUT_MS, &t);
+	int err = sntp_simple(server, CONFIG_PUMP_NTP_TIMEOUT_MS, &t);
 
 	if (err) {
 		LOG_WRN("NTP %s failed (%d)", server, err);
@@ -50,48 +50,57 @@ bool timesync_valid(void)
 	return atomic_get(&valid) != 0;
 }
 
-static bool local_tm(float tz_h, struct tm *tm)
+/* Seconds per hundredth of an hour. */
+#define S_PER_CH 36
+
+static bool local_tm(int32_t tz_ch, struct tm *tm)
 {
 	struct timespec ts;
+	bool ok = false;
 
-	if (!timesync_valid() || sys_clock_gettime(SYS_CLOCK_REALTIME, &ts) != 0) {
-		return false;
+	if (timesync_valid() && (sys_clock_gettime(SYS_CLOCK_REALTIME, &ts) == 0)) {
+		const time_t t = ts.tv_sec + ((time_t)tz_ch * S_PER_CH);
+
+		ok = (gmtime_r(&t, tm) != NULL);
 	}
-	time_t t = ts.tv_sec + (time_t)(tz_h * 3600.0f);
-
-	return gmtime_r(&t, tm) != NULL;
+	return ok;
 }
 
-bool timesync_local_hours(float tz_h, float *hours)
+bool timesync_local_ch(int32_t tz_ch, int32_t *ch_of_day)
+{
+	struct tm tm;
+	const bool ok = local_tm(tz_ch, &tm);
+
+	if (ok) {
+		const int32_t s_of_day = (tm.tm_hour * 3600) + (tm.tm_min * 60) + tm.tm_sec;
+
+		*ch_of_day = s_of_day / S_PER_CH;
+	}
+	return ok;
+}
+
+void timesync_format(int32_t tz_ch, char *buf, size_t len)
 {
 	struct tm tm;
 
-	if (!local_tm(tz_h, &tm)) {
-		return false;
-	}
-	*hours = (float)tm.tm_hour + (float)tm.tm_min / 60.0f + (float)tm.tm_sec / 3600.0f;
-	return true;
-}
-
-void timesync_format(float tz_h, char *buf, size_t len)
-{
-	struct tm tm;
-
-	if (!local_tm(tz_h, &tm)) {
+	if (!local_tm(tz_ch, &tm)) {
 		buf[0] = '\0';
-		return;
+	} else {
+		snprintk(buf, len, "%04d-%02d-%02dT%02d:%02d:%02d", tm.tm_year + 1900,
+			 tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
 	}
-	snprintk(buf, len, "%04d-%02d-%02dT%02d:%02d:%02d", tm.tm_year + 1900, tm.tm_mon + 1,
-		 tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
 }
 
-bool timesync_in_window(float h, float start, float end)
+bool timesync_in_window(int32_t t_ch, int32_t start_ch, int32_t end_ch)
 {
-	if (start == end) {
-		return false;
+	bool inside;
+
+	if (start_ch == end_ch) {
+		inside = false;
+	} else if (start_ch < end_ch) {
+		inside = (t_ch >= start_ch) && (t_ch < end_ch);
+	} else {
+		inside = (t_ch >= start_ch) || (t_ch < end_ch); /* wraps midnight */
 	}
-	if (start < end) {
-		return h >= start && h < end;
-	}
-	return h >= start || h < end;
+	return inside;
 }
