@@ -313,8 +313,8 @@ def main():
 
     el_s = "Electronics"
     step(el_s, "Solder the board", [], [((0, 0, 0), board_items)], [("board", 1)],
-         "Solder by following docs/electronics.md. Set the MP1584 to 5.0 V BEFORE fitting the ESP32 "
-         "and the sensors.", look=(-0.25, -1.0, -0.35))
+         "Solder by following docs/electronics.md (stripboard: cuts first, low parts, then sockets). "
+         "Set the buck to 5.0 V BEFORE fitting the ESP32 and the sensors.", look=(-0.25, -1.0, -0.35))
     pump_full = [(base, GREY), (motor, DARK), (plid, GREY)] + [(s, STEEL) for s in lid_screws]
     step(el_s, "Box on the pump", pump_full,
          [((0, 40, 0), [(ebox, BLUE)]), ((0, 75, 0), [(s, STEEL) for s in mount_screws])],
@@ -324,12 +324,12 @@ def main():
     step(el_s, "Board into the box", e_asm,
          [((0, 45, 0), board_items, "group"), ((0, 75, 0), [(s, STEEL) for s in m2])],
          [("board", 1), ("m2x6", 4)],
-         "Components facing out, ESP32 USB-C towards the side opening.", look=BACK)
+         "Components facing out, ESP32 USB-C towards the bottom opening.", look=BACK)
     e_asm = e_asm + board_items + [(s, STEEL) for s in m2]
     step(el_s, "Cables and lid", e_asm,
          [((0, 30, 0), [(elid, BLUE)]), ((0, 58, 0), [(s, STEEL) for s in elid_screws])],
          [("elid", 1), ("m3x10", 4)],
-         "Cables come in through the bottom holes: J1 power, J3 sensor L, J2 motor, J4 sensor H. "
+         "Cables come in through the side holes: J3 sensors on the left, J1 power and J2 motor on the right. "
          "Leave a drip loop in each cable before closing the lid.", look=BACK)
 
     # ---------------------------------------------------------------- render

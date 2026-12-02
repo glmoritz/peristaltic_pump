@@ -167,27 +167,15 @@ BOX_BOSS_D = 8.0               # lid screw bosses (hang from the lid side, clear
 BOX_MOUNT_X = 20.0             # 2x M3 into heat-set inserts in the pump's +y wall at x = +-20
 BOX_MOUNT_Z = 20.0             #   ... and z = 20 (pump coordinates)
 
-# Component placement on the perfboard (component side, installed upright:
-# v = 0 is the bottom edge, facing down; u = 0 is the left edge seen from the front).
-# name: (u0, v0, width_u, height_v, height_above_board, label)
-PCB_PARTS = {
-    "J1":  (6.0, 0.5, 10.2, 8.0, 10.0, "J1 PSU 19 V\nscrew terminal"),
-    "J3":  (18.0, 0.5, 9.9, 6.0, 7.0, "J3 SENSOR L\nJST-XH 3p"),
-    "J2":  (29.0, 0.5, 12.4, 6.0, 7.0, "J2 MOTOR\nJST-XH 4p"),
-    "J4":  (43.0, 0.5, 9.9, 6.0, 7.0, "J4 SENSOR H\nJST-XH 3p"),
-    "F1":  (6.0, 11.0, 6.0, 3.5, 10.0, "F1 PTC 1.1 A"),
-    "D1":  (6.0, 16.0, 11.0, 4.0, 5.0, "D1 1N5822"),
-    "D2":  (6.0, 21.5, 9.0, 3.0, 4.0, "D2 P6KE24A"),
-    "C1":  (18.0, 11.0, 8.0, 8.0, 13.0, "C1 100µF\n35 V"),
-    "RNL": (28.0, 11.0, 9.0, 10.0, 5.0, "R/C L"),
-    "RNH": (38.0, 11.0, 9.0, 10.0, 5.0, "R/C H"),
-    "U2":  (4.5, 28.0, 22.0, 17.0, 9.0, "U2 MP1584\nbuck → 5.0 V"),
-    "U3":  (29.0, 25.0, 15.2, 20.3, 20.0, "U3 TMC2209\n(on sockets)"),
-    "R1":  (45.0, 36.0, 2.5, 6.0, 3.0, "R1\n1k"),
-    "R2":  (45.0, 26.5, 2.5, 6.0, 3.0, "R2\n10k"),
-    "U1":  (47.5, 16.0, 22.5, 18.0, 13.0, "U1 ESP32-C3\nSuperMini (USB →)"),
-    "BZ1": (50.0, 36.0, 12.0, 12.0, 9.0, "BZ1 buzzer\n(optional)"),
-    "SW1": (56.0, 4.0, 6.0, 6.0, 5.0, "SW1\n(opt.)"),
-}
+# Component placement: the hole-accurate stripboard layout in cad/stripboard.py
+# (data + design-rule check). The housing's openings follow it.
+# name: (u0, v0, width_u, height_v, height_above_board, label), board mm,
+# v = 0 is the bottom edge (facing down), u = 0 the left edge seen from the front.
+from stripboard import housing_parts as _housing_parts, terminal_centre as _terminal_centre  # noqa: E402
+PCB_PARTS = _housing_parts()
+PCB_TERMINAL_CENTRE = {j: _terminal_centre(j) for j in ("J1", "J2", "J3")}
+# Cable holes through the side walls: (terminal, wall side, hole diameter, z offset from the
+# terminal centre). J2 is raised 3.5 mm to clear the lower lid-screw pillar.
+BOX_CABLE_HOLES = (("J3", -1, 6.0, 0.0), ("J1", +1, 6.5, 0.0), ("J2", +1, 6.0, 3.5))
 BOX_SIDE_GAP = 8.0             # board edge to side wall: room for the lid-screw pillars
 BOX_LID_SCREW_Z = (-4.0, 33.0) # lid screws on both side pillars (pump z coordinates)

@@ -6,8 +6,8 @@ Outputs:       cad/out/electronics_*.stl / .step, electronics_assembly.FCStd, pr
 Pump coordinates are used throughout. The box's back face touches the pump's
 +y outer face (y = HOUSING_HALF). The board stands vertically (u along x, v
 along z) with its components facing +y, towards the removable lid. All openings
-are on the bottom (cables) and the +x side (USB-C), never on top, so drips
-can't get in.
+are on the sides (cables: sensors -x, PSU and motor +x) and the bottom (USB-C),
+never on top, so drips can't get in.
 """
 import os
 import sys
@@ -73,17 +73,17 @@ def make_box():
     for sx in (-1, 1):
         s = s.cut(cyl_dir(P.HOLE_M3 / 2, P.BOX_BACK + 2, (sx * P.BOX_MOUNT_X, Y_BACK - 1,
                                                            P.BOX_MOUNT_Z), (0, 1, 0)))
-    # cable holes in the bottom wall, under each connector
-    y_cable = Y_BOARD_F + 6.0
-    for name, d in (("J1", 6.5), ("J3", 5.0), ("J2", 6.0), ("J4", 5.0)):
-        u, _ = part_center_u(name)
-        x, _ = uv(u, 0)
-        s = s.cut(cyl(d / 2, Z_BOT - 1, ZI0 + 1, x, y_cable))
-    # USB-C opening in the +x wall, in front of the ESP32's port
-    _, vc = part_center_u("U1")
-    _, zc = uv(0, vc)
+    # cable holes in the side walls, level with each screw terminal's wire entries
+    y_cable = Y_BOARD_F + 5.0
+    for name, side, d, dz in P.BOX_CABLE_HOLES:
+        _, v = P.PCB_TERMINAL_CENTRE[name]
+        _, z = uv(0, v)
+        s = s.cut(cyl_dir(d / 2, P.BOX_WALL + 2, (side * (XI - 1), y_cable, z + dz), (side, 0, 0)))
+    # USB-C opening in the bottom wall, under the ESP32's port (USB-C points down)
+    uc, _ = part_center_u("U1")
+    xc, _ = uv(uc, 0)
     y_usb = Y_BOARD_F + 9.0
-    s = s.cut(box(XI - 1, XO + 1, y_usb - 4.5, y_usb + 4.5, zc - 6.5, zc + 6.5))
+    s = s.cut(box(xc - 7.0, xc + 7.0, y_usb - 5.0, y_usb + 5.0, Z_BOT - 1, ZI0 + 1))
     return s.removeSplitter()
 
 

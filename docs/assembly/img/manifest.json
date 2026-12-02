@@ -252,7 +252,7 @@
    "n": 15,
    "section": "Electronics",
    "title": "Solder the board",
-   "note": "Solder by following docs/electronics.md. Set the MP1584 to 5.0 V BEFORE fitting the ESP32 and the sensors.",
+   "note": "Solder by following docs/electronics.md (stripboard: cuts first, low parts, then sockets). Set the buck to 5.0 V BEFORE fitting the ESP32 and the sensors.",
    "times": 1,
    "img": "docs/assembly/img/step_15.png",
    "callouts": [
@@ -284,7 +284,7 @@
    "n": 17,
    "section": "Electronics",
    "title": "Board into the box",
-   "note": "Components facing out, ESP32 USB-C towards the side opening.",
+   "note": "Components facing out, ESP32 USB-C towards the bottom opening.",
    "times": 1,
    "img": "docs/assembly/img/step_17.png",
    "callouts": [
@@ -302,7 +302,7 @@
    "n": 18,
    "section": "Electronics",
    "title": "Cables and lid",
-   "note": "Cables come in through the bottom holes: J1 power, J3 sensor L, J2 motor, J4 sensor H. Leave a drip loop in each cable before closing the lid.",
+   "note": "Cables come in through the side holes: J3 sensors on the left, J1 power and J2 motor on the right. Leave a drip loop in each cable before closing the lid.",
    "times": 1,
    "img": "docs/assembly/img/step_18.png",
    "callouts": [

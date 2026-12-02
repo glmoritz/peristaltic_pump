@@ -1,6 +1,6 @@
 # Quiet Condensate Peristaltic Pump — Design Document
 
-Status: **draft v0.13** (2026-11-30) — requirements, concept, CAD v1 (`cad/`), electronics ([electronics.md](electronics.md)) and assembly instructions ([assembly/](assembly/README.md)).
+Status: **draft v0.14** (2026-12-01) — requirements, concept, CAD v1 (`cad/`), electronics ([electronics.md](electronics.md)) and assembly instructions ([assembly/](assembly/README.md)).
 This file is the single source of truth for the project and will evolve until
 the working prototype. Values marked **[TBC]** are assumptions waiting for a
 measurement or confirmation; see [Open questions](#11-open-questions).
@@ -241,7 +241,7 @@ low), the step rates halve. The chip interpolates to 256 µsteps either way.
   an HA notification plus a future HA automation, and an overflow would spill
   *inside the wall*. Keep as much volume as possible **above H**. Consider a
   3rd sensor or a cheap float switch as an independent "overflow imminent"
-  input (spare GPIO21) → Q12.
+  input (spare GPIO3) → Q12.
 
 ### 4.4 Level sensor geometry (from `sensor_dimensions.png`)
 
@@ -367,7 +367,10 @@ If the space is tight, the options are:
 > **Build details:** the perfboard layout, connections, BOM, housing and bring-up are
 > in **[electronics.md](electronics.md)**. The perfboard uses through-hole parts:
 > a **P6KE24A** TVS instead of the SMBJ22A, a **PTC 1.1 A** resettable fuse,
-> a **1N5822** Schottky for reverse polarity, and an R2 10 k pull-up on EN.
+> two **1N5819** Schottkys for reverse polarity (one to the motor supply, one to
+> the buck), and an R2 10 k pull-up on EN. The board is a **5 × 7 cm stripboard**
+> laid out hole by hole in `cad/stripboard.py`, with screw terminals for every
+> cable.
 
 ### 5.1 Block diagram
 
@@ -415,23 +418,29 @@ ESP32-C3 3V3 ──► TMC2209 VIO
   - route cables with drip loops;
   - conformal coat the boards (optional).
 
-### 5.2 ESP32-C3 SuperMini pin plan (draft)
+### 5.2 ESP32-C3 SuperMini pin plan (stripboard, 2026-12-01)
 
 The pin plan avoids the strapping pins GPIO2, 8 and 9, the onboard LED on
-GPIO8, and the USB pins GPIO18/19.
+GPIO8, and the USB pins GPIO18/19. It follows the stripboard strips
+(electronics.md §2), so most signals need no wire link.
 
 | GPIO | Function |
 |------|----------|
-| 0 | Level sensor LOW (input, RC filtered) |
-| 1 | Level sensor HIGH (input, RC filtered) |
-| 3 | TMC2209 STEP |
-| 4 | TMC2209 DIR |
-| 5 | TMC2209 EN (active low) |
-| 6 | TMC2209 UART TX → 1 kΩ → PDN_UART (used from phase 2) |
-| 7 | TMC2209 UART RX ← PDN_UART (used from phase 2) |
-| 10 | TMC2209 DIAG, **only if the module exposes it**. The 16-pin StepStick header doesn't carry DIAG; some modules have it on an extra top pin or pad |
-| 20 | Local buzzer (optional, alarm also goes to HA) |
-| 21 | Spare: 3rd "overflow" sensor (Q12) or push button (manual purge / test) |
+| 0 | Level sensor LOW (input, divider + RC) |
+| 1 | Level sensor HIGH (input, divider + RC) |
+| 4 | Push button, optional (mute alarm, hold 5 s → Wi-Fi portal) |
+| 5 | TMC2209 UART TX → 1 kΩ → PDN_UART (used from phase 2) |
+| 6 | **Reserved, never drive**: it shares the GND strip with TMC DIR |
+| 7 | TMC2209 STEP |
+| 10 | TMC2209 UART RX ← PDN_UART (used from phase 2) |
+| 20 | Unwired. Only satisfies the step/dir driver's mandatory `dir-gpios` |
+| 21 | TMC2209 EN (active low, 10 k pull-up) |
+| 3 | Spare: 3rd "overflow" sensor (Q12) |
+
+- **TMC DIR is strapped to GND**: the pump only turns one way. Reverse it
+  by swapping one coil's wires, or in phase 2 with `GCONF.shaft` over UART.
+- No DIAG: the 16-pin StepStick header doesn't carry it.
+- No buzzer on this board: the alarm goes to Home Assistant.
 
 ### 5.3 Sensor interface
 
@@ -838,9 +847,10 @@ the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
   lays out the pages. The result is
   **[assembly/assembly_instructions.pdf](assembly/assembly_instructions.pdf)**:
   a cover, a parts inventory and 18 steps.
-- **Perfboard layout drawing**: `cad/pcb_layout.py` →
-  `docs/electronics/pcb_layout.png`, drawn from the same `PCB_PARTS` table as
-  the housing.
+- **Stripboard layout**: `cad/stripboard.py` holds the hole-by-hole layout,
+  checks its connectivity (nets, shorts, isolated pins, parts under bodies),
+  and draws both sides plus the build tables in `docs/electronics/`. The
+  housing's openings come from the same data.
 - **CAD assumptions to verify on the bench** (all are parameters in
   `cad/params.py`):
   - `STOCK_HUB_Z0` = 1.0: gap between the motor face and the bottom of the
@@ -896,3 +906,4 @@ the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
 | 2026-11-27 | 0.11 | **Firmware v1 (M1)** in `firmware/`: control loop, TMC2209 step/dir on a hardware timer, debounced sensors, settings/NVS, shell, native_sim reservoir simulator, gcc-only closed-loop tests. §6.3 rewritten from the tests: shorter escalation (81 mL above H), H-rewet/L-redry bounds on q̂, a 50 mL volume budget below L, a latched sensor fault, and a night cap that never blocks draining. Dev image: SDK fetched with curl or from a local `sdk-cache/`, because the lab network resets GitHub release downloads |
 | 2026-11-28 | 0.12 | **Firmware M2**: MQTT + Home Assistant discovery (60 entities, Tasmota topic layout) in a network thread that never blocks the control loop, with edge topics for the level sensors. Tasmota-style commands shared by MQTT and the shell (tunables, network, Wi-Fi, calibration, purge, restart). The captive portal also takes the MQTT settings and times out, so a power cut cannot strand the pump in AP mode. Also: telnet shell, NTP night schedule, calibration routine, buzzer mute button, task watchdog; flash writes moved off the control loop. Tested on native_sim against Mosquitto and Home Assistant 2026.11 |
 | 2026-11-30 | 0.13 | **Firmware M2.1**: restructured to the new workspace firmware guidelines. main() only initialises; a k_timer-paced control thread runs read → compute → actuate → publish. Fixed point everywhere (vendored libfixmath, integers in units) with a build check against float. Every constant in Kconfig. The controller test is now a ztest on native_sim |
+| 2026-12-01 | 0.14 | **Stripboard layout**: the 5 × 7 cm board is a 24 × 18 stripboard (strips along 7 cm). Hole-accurate layout with a connectivity/design-rule check and drawings in `cad/stripboard.py` (replaces `pcb_layout.py`): 25 cuts, 3 short links on top, 3 insulated wires underneath. Screw terminals (5.08 mm) for PSU, motor and sensors, entering through the side walls; USB-C through the bottom wall. Pin plan re-derived from the strips (§5.2): STEP 7, EN 21, UART 5/10, DIR strapped low, button 4, no buzzer. Sensor network unified (10 k / 20 k divider + 2.2 k pull-up for NPN). Two 1N5819 instead of one 1N5822. Confirmed: SuperMini 5V row on the right (USB up), TMC2209 "V985" EN top-left, buck module 8 × 7 holes with OUT left / IN right, + on top |

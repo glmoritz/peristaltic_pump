@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Regenerate all CAD outputs into cad/out/ (STL, STEP, FCStd, previews), the
-# perfboard layout drawing and the LEGO-style assembly instructions.
+# stripboard layout (DRC + drawings) and the LEGO-style assembly instructions.
 # Usage: cad/build.sh [pump] [reservoir] [electronics] [instructions]   (default: all)
 set -euo pipefail
 FREECAD="${FREECAD:-$HOME/bin/FreeCAD_1.1.1-Linux-x86_64-py311.AppImage}"
@@ -13,7 +13,7 @@ for t in "$@"; do
     # keep only the script's own report lines (FreeCAD's STEP writer is very chatty)
     CAD_TARGET="$t" "$FREECAD" freecadcmd "$here/run.py" 2>&1 \
         | grep -E '^(==|  )|Error|Traceback|Exception|File "' || true
-    if [[ "$t" == electronics ]]; then python3 "$here/pcb_layout.py"; fi
+    if [[ "$t" == electronics ]]; then python3 "$here/stripboard.py"; fi
 done
 # Second pass in the FreeCAD GUI (off-screen): colours + saved camera for the
 # assembly .FCStd files, which freecadcmd cannot store.

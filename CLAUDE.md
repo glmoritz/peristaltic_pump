@@ -26,16 +26,21 @@ behind the AC indoor unit.
   v0.12.
   - CAD (`cad/`): pump head, reservoir, and the electronics housing on the
     pump's back wall.
-  - Electronics: `docs/electronics.md`, a 5 × 7 cm perfboard with its layout
-    in `PCB_PARTS`.
+  - Electronics: `docs/electronics.md`. The board is a **5 × 7 cm stripboard**
+    (24 × 18, strips along 7 cm), laid out hole by hole in
+    `cad/stripboard.py`, which holds the data, a connectivity/DRC check and
+    the drawings. Run `python3 cad/stripboard.py` after any change.
+    25 cuts, 3 top links, 3 insulated wires underneath. All cables go to
+    5.08 mm screw terminals through the side walls; USB-C exits the bottom.
   - LEGO-style assembly instructions: `docs/assembly/`, as a PDF and PNG
     pages.
 - Build everything with `cad/build.sh` (headless FreeCAD, ~2 min). It
   regenerates the STL/STEP/FCStd files and previews, runs the interference
   checks, makes the perfboard drawing, re-renders the instructions and rebuilds
   the PDF.
-  - Edit dimensions only in `cad/params.py`. The perfboard placement is
-    `PCB_PARTS` there, and the housing openings follow it.
+  - Edit dimensions only in `cad/params.py`, except the board layout, which
+    lives in `cad/stripboard.py`. `params.PCB_PARTS` is derived from it, and
+    the housing openings follow it.
 - GUI-only work (colours, saved camera, instruction renders) runs the FreeCAD
   GUI off-screen with `QT_QPA_PLATFORM=offscreen`. In GUI mode `print()` is
   invisible, so those scripts log to `cad/out/.*.log`.
@@ -86,6 +91,10 @@ behind the AC indoor unit.
   - Build in the container: `west build -b esp32c3_supermini|native_sim`.
     The simulator runs with `zephyr.exe -uart_stdinout` and the `sim …`
     commands.
+  - Pin plan follows the stripboard (design.md §5.2): STEP 7, EN 21, UART TX
+    5 / RX 10, level 0/1, button 4. **TMC DIR is strapped to GND and GPIO6
+    shares that GND strip: never drive GPIO6.** `dir-gpios` points at unwired
+    GPIO20 only because the driver requires it.
   - M2 is done (design.md §6.5, firmware/README.md). Rule: the control loop
     (`main`) never blocks. Observers only get `app.h` (spinlock snapshot,
     event queue without waiting), and flash writes and reboots go to the `store`
@@ -104,9 +113,11 @@ behind the AC indoor unit.
   1. The user prints and tests the pump head (torque test, choose the gap
      insert) and the reservoir (watertightness). Feed the results back into
      `params.py` and design.md.
-  2. The user solders the perfboard (docs/electronics.md). Verify the [TBC]
-     pin orders against the module silkscreens and the perfboard hole
-     inset/diameter.
+  2. The user solders the stripboard (docs/electronics.md §4). Still [TBC]:
+     the SuperMini row spacing (15.24 assumed) and USB offset, the buck's max
+     input voltage, the corner-hole inset/diameter. Confirmed on 2026-12-01:
+     SuperMini 5V row on the right (USB up), TMC2209 "V985" EN top-left, buck
+     8 × 7 holes with OUT left / IN right, + on top.
   3. Firmware M3: TMC2209 UART (current, StallGuard, DRV_STATUS → HA).
   4. On the bench: sensor polarity (Q2), rotor direction, V_rev calibration
      (firmware/README.md).

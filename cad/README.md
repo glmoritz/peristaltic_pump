@@ -25,7 +25,7 @@ named `ref_*` are reference parts and are not printed.
 | `pump.py` | pump head: base, track inserts, rotor, sleeves, lid |
 | `reservoir.py` | reservoir: body, lid, strainer cage, sensor clip |
 | `electronics.py` | electronics housing (box + lid) bolted to the pump's back wall; perfboard stand-in |
-| `pcb_layout.py` | perfboard placement drawing → `docs/electronics/pcb_layout.png` (host Python) |
+| `stripboard.py` | stripboard layout (data + connectivity/DRC check) → both-side drawings and build tables in `docs/electronics/` (host Python; also feeds `params.PCB_PARTS`) |
 | `guiutil.py` | GUI helpers: camera direction, render a scene to PNG |
 | `instructions.py` | renders the assembly steps and part thumbnails in FreeCAD (GUI, off-screen) |
 | `compose_instructions.py` | lays out the instruction pages and the PDF with PIL (host Python) |

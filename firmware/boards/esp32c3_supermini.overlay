@@ -1,7 +1,15 @@
 /*
- * ESP32-C3 SuperMini on the pump perfboard (docs/electronics.md §4,
- * design.md §5.2). GPIO2/8/9 are strapping pins and 18/19 are USB, so they
- * are left alone; GPIO8 keeps driving the on-board LED.
+ * ESP32-C3 SuperMini on the pump stripboard (docs/electronics.md, layout in
+ * cad/stripboard.py; design.md §5.2). The pin choice follows the strips, so
+ * most signals need no wire link:
+ *   GPIO7  STEP          GPIO21 EN (+ 10k pull-up)
+ *   GPIO0  level L       GPIO1  level H       GPIO4  button (optional)
+ *   GPIO5  UART TX -> 1k -> PDN_UART, GPIO10 UART RX = PDN_UART (phase 2)
+ * RESERVED, never drive: GPIO6 shares the GND strip with TMC DIR (DIR is
+ * strapped low; reverse the motor by swapping one coil's wires, or in phase 2
+ * with GCONF.shaft). GPIO20 is unwired and only serves the driver's
+ * mandatory dir-gpios. GPIO2/8/9 (strapping) and 18/19 (USB) are not used;
+ * GPIO8 keeps driving the on-board LED.
  */
 
 #include <zephyr/dt-bindings/gpio/gpio.h>
@@ -23,20 +31,22 @@
 		level-low-gpios = <&gpio0 0 GPIO_ACTIVE_LOW>;
 		level-high-gpios = <&gpio0 1 GPIO_ACTIVE_LOW>;
 
-		/* Optional parts (electronics.md §4). */
-		buzzer-gpios = <&gpio0 20 GPIO_ACTIVE_HIGH>;
-		button-gpios = <&gpio0 21 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+		/* Optional push button on two wires (electronics.md). No buzzer
+		 * on this board: the alarm goes to Home Assistant.
+		 */
+		button-gpios = <&gpio0 4 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
 	};
 
 	/*
 	 * TMC2209 StepStick in standalone mode: EN only. MS1/MS2 are left
 	 * open (8 microsteps), so no m0/m1 GPIOs; micro-step-res records the
-	 * strapping. PDN_UART on GPIO6/7 is wired for phase 2 (design.md §6.5).
+	 * strapping. PDN_UART on GPIO5 (TX, via 1k) / GPIO10 (RX) is wired for
+	 * phase 2 (design.md §6.5).
 	 */
 	tmc2209: tmc2209 {
 		compatible = "adi,tmc2209";
 		micro-step-res = <8>;
-		en-gpios = <&gpio0 5 GPIO_ACTIVE_LOW>;
+		en-gpios = <&gpio0 21 GPIO_ACTIVE_LOW>;
 	};
 
 	/*
@@ -45,8 +55,9 @@
 	 */
 	pump_motion: pump-motion {
 		compatible = "zephyr,gpio-step-dir-stepper-ctrl";
-		step-gpios = <&gpio0 3 GPIO_ACTIVE_HIGH>;
-		dir-gpios = <&gpio0 4 GPIO_ACTIVE_HIGH>;
+		step-gpios = <&gpio0 7 GPIO_ACTIVE_HIGH>;
+		/* Unwired: TMC DIR is strapped to GND on the board. */
+		dir-gpios = <&gpio0 20 GPIO_ACTIVE_HIGH>;
 		counter = <&step_counter>;
 		stepper-driver = <&tmc2209>;
 	};
