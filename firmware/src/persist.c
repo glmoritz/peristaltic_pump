@@ -63,6 +63,11 @@ void persist_init(void)
 			   CONFIG_PUMP_STORE_PRIO, &cfg);
 }
 
+void persist_schedule(struct k_work_delayable *work, int32_t delay_ms)
+{
+	(void)k_work_reschedule_for_queue(&store_q, work, K_MSEC(delay_ms));
+}
+
 void persist_request_save(void)
 {
 	(void)k_work_submit_to_queue(&store_q, &save_work);

@@ -8,9 +8,11 @@ Zephyr v4.5.0 application for the ESP32-C3 SuperMini on the pump perfboard
 - M1: local control loop, simulator, shell.
 - M2: Wi-Fi provisioning, MQTT + Home Assistant discovery,
   Tasmota-style commands, NTP night mode, calibration.
-- M2.1 (this): restructured to the workspace firmware guidelines: init-only
+- M2.1: restructured to the workspace firmware guidelines: init-only
   main, a deterministic control thread, fixed point (libfixmath) instead of
   float, every constant in Kconfig, ztest.
+- M2.2 (this): MCUboot and over-the-air updates, announced over MQTT and
+  downloaded over HTTP.
 - Next: the TMC2209 UART module (M3).
 
 ## Layout
@@ -35,6 +37,8 @@ Follows [`workspace/docs/firmware-guidelines.md`](../../../docs/firmware-guideli
 | `src/app.h` | The only interface between the control thread and everything else |
 | `src/pumpnet.[ch]` | Network thread: Wi-Fi, NTP, MQTT session, HA discovery, telemetry |
 | `src/cmnd.[ch]` | Tasmota-style command table, shared by MQTT and the shell |
+| `src/ota.[ch]` | Firmware update state machine, on the storage queue |
+| `src/ota_manifest.[ch]` | Its decisions (pure): release manifest, version order, when the pump may stop |
 | `src/report.[ch]` | JSON reports (SENSOR, STATE, PARAMS), integer formatting |
 | `src/netcfg.[ch]` | MQTT / topic / NTP settings |
 | `src/timesync.[ch]` | SNTP, local time, night window |
@@ -45,6 +49,10 @@ Follows [`workspace/docs/firmware-guidelines.md`](../../../docs/firmware-guideli
 | `modules/wifi_prov` | Station + captive portal, adapted from hello_eink; its own Kconfig |
 | `modules/wifi_prov_sim` | Its native_sim stub (the host's network) |
 | `boards/esp32c3_supermini.*` | Pins (design.md §5.2), TMC2209 + step/dir on timer0, Wi-Fi, telnet |
+| `sysbuild.conf`, `sysbuild/` | MCUboot: swap mode, signing key, console |
+| `keys/` | The signing key (not in git) and its README |
+| `scripts/release.sh` | Build, sign and publish a release |
+| `tests/ota` | ztest: `ota_manifest.c` |
 | `tests/control` | ztest: closed-loop test of `control.c` against a simulated reservoir (native_sim) |
 
 The shared library `workspace/modules/libfixmath` is found through
@@ -56,7 +64,8 @@ The shared library `workspace/modules/libfixmath` is found through
 |--------|--------------------|--------------|
 | control (`ctl_task.c`) | `PUMP_CONTROL_PRIO` = 2 | nothing: spinlock copies, queue puts without waiting |
 | net (`pumpnet.c`) | `PUMP_NET_PRIO` = 10 | sockets, DNS |
-| store work queue (`persist.c`) | `PUMP_STORE_PRIO` = 13 | flash (q̂, counters), reboot |
+| store work queue (`persist.c`, `ota.c`) | `PUMP_STORE_PRIO` = 13 | flash (q̂, counters), reboot, update steps |
+| image download (Zephyr `fota_http`) | `FOTA_HTTP_THREAD_PRIORITY` = 13 | sockets, flash |
 | shell (serial, telnet) | lowest | anything |
 
 The order is checked at build time.
@@ -214,14 +223,16 @@ In the dev container (`zephyr_container`, image with Zephyr v4.5.0):
 
 ```sh
 cd /workspace/projects/peristaltic_pump/firmware
-west build -b esp32c3_supermini -d build-esp32c3_supermini .   # the pump
+west build --sysbuild -b esp32c3_supermini -d build-esp32c3_supermini .   # the pump: MCUboot + app
 west build -b native_sim        -d build-native_sim .          # simulator
 west build -d build-esp32c3_supermini -t menuconfig            # every constant
 west flash -d build-esp32c3_supermini
 ```
 
-or with the workspace helper:
-`zephyr-project.sh set /workspace/projects/peristaltic_pump/firmware`.
+or with the workspace helper, which also flashes and debugs MCUboot projects:
+`zephyr-project.sh set /workspace/projects/peristaltic_pump/firmware`, then
+`build` and `flash`. Both need the signing key in `keys/` (keys/README.md).
+**Never write an image at 0x0 by hand**: that is where MCUboot lives.
 
 If the build stops at *"Blob … missing. Update with: west blobs fetch
 hal_espressif"*, the image was built with a blob download dropped (pcut's
@@ -234,6 +245,8 @@ Controller test (ztest, simulated time: 5 scenarios over days in 0.2 s):
 west build -p always -b native_sim -d build-test tests/control
 ./build-test/zephyr/zephyr.exe
 ```
+
+`tests/ota` runs the same way.
 
 ## First setup of the pump
 
@@ -265,6 +278,8 @@ Tasmota layout; `<t>` is the topic, by default `condpump_<last 3 MAC bytes>`.
 | `stat/<t>/LOW` `HIGH` `PROBLEM` `SFAULT` `HOSE` `MANUAL` `NIGHT` | `ON` / `OFF`, retained, every edge, in order |
 | `stat/<t>/STATE` | `idle` / `fill` / `drain` / `emergency` / `sensor_fault` |
 | `stat/<t>/PARAMS` | all tunables, retained |
+| `stat/<t>/OTA` | firmware versions and update progress, retained |
+| `condpump/firmware` | the release on offer, retained; the pump subscribes |
 | `cmnd/<t>/<Command>` | a command; the answer goes to `stat/<t>/RESULT` |
 
 ### Commands
@@ -294,16 +309,18 @@ uart:~$ cmnd k_lo 0.85
 | `MqttHost` `MqttPort` `MqttUser` `MqttPassword` `Topic` | value | MQTT reconnects by itself |
 | `Discovery` | `0`/`1` | HA discovery on / off (off removes the entities) |
 | `DiscoveryPrefix` | | default `homeassistant` |
-| `NtpServer` | host | default `pool.ntp.org` |
+| `NtpServer` | host | default `192.168.100.1`, the IoT network's gateway (it has no internet) |
 | `SSId` / `Password` | value | Wi-Fi, applied at the next restart; `Password -` = open network |
 | `WifiConfig` | `2` | reboot into the setup portal |
+| `Upgrade` | | firmware versions and update state |
+| | `1` / `2` / `0` | install the release on offer / install without waiting for low water / cancel |
 | `Restart` | `1` | reboot |
 | `Time` | | local time |
 | `Backlog` | `cmd pl; cmd pl; …` | several at once, e.g. `Backlog SSId home; Password x; Restart 1` |
 
 ### Home Assistant
 
-60 entities on one device:
+61 entities on one device:
 
 - **Graphs**: pump flow, commanded flow, rotor speed, condensate inflow (q̂),
   last measured inflow. All have state class `measurement`, so HA keeps
@@ -319,6 +336,7 @@ uart:~$ cmnd k_lo 0.85
   restart.
 - **Configuration**: every tunable (as numbers), and switches for night
   schedule and quiet now.
+- **Firmware**: an update entity with progress and an Install button.
 - **Diagnostics**: RSSI (with the STATE JSON as attributes), uptime, IP,
   boosts, emergencies, and raw sensor inputs (disabled by default).
 
@@ -331,6 +349,84 @@ from an HA automation. The emergency speed is never capped.
 There is no authentication beyond the broker's own: anyone on the LAN can use
 the telnet shell and the `cmnd` topics, just as with Tasmota. Give the broker a
 user and password, and keep the pump off untrusted networks. MQTT is plain TCP.
+
+Firmware images are the exception: whoever controls the broker can offer one,
+but MCUboot only boots images signed with our key, and the pump refuses
+versions older than the running one.
+
+## Firmware updates
+
+MQTT announces the release and starts the update; the image itself comes over
+plain HTTP, with Zephyr's `fota_http` library, into MCUboot's spare slot. (Not
+over MQTT: nothing standard exists for that in Zephyr, and it would need a
+server of our own to cut the file up. Tasmota's `OtaUrl` + `Upgrade` work the
+same way.)
+
+```
+scripts/release.sh   build, sign, copy to Home Assistant's www folder,
+                     publish {version, url, sha256, summary} (retained)
+Home Assistant       "Update available" -> Install = cmnd/<t>/Upgrade 1
+pump                 download into slot1, check SHA-256 and version
+                     wait until L is dry (after 1 h, H dry is enough)
+                     mark slot1 for a test boot, reboot
+MCUboot              check the signature, swap slot1 <-> slot0
+new firmware         2 min up + MQTT connected -> confirmed
+                     any reset before that -> MCUboot swaps back, and
+                     HA shows "Update to x.y.z was rolled back"
+```
+
+- The reservoir keeps filling while MCUboot swaps the images with the pump
+  stopped. Hence the wait for its lowest point. No reboot during a fault, an
+  emergency or a manual run either.
+- `Upgrade 2` skips that wait. Use it if a wrong sensor setting keeps the pump
+  in a fault, which would otherwise block the very update that fixes it. Watch
+  the water.
+- A broker or Wi-Fi outage never causes a rollback by itself; the image just
+  stays unconfirmed. A power cut in that state does.
+
+### Once, before the first release
+
+1. The signing key must be in `keys/`. Its backup is in KeePass, entry
+   "Key Firmware Peristaltic Pump" (keys/README.md).
+2. Home Assistant needs a `www` folder in its configuration folder (ours has
+   one). If you create it, restart Home Assistant. It serves that folder at
+   `/local/`, without a login.
+3. `cp scripts/release.env.example scripts/release.env` and fill it in. The
+   pump only speaks plain HTTP, so use Home Assistant's LAN address
+   (`http://172.30.0.22:8123/local` here), not `https://hass.tutu.eng.br`,
+   whose TLS is added by Cloudflare and Traefik on the way in from outside.
+4. Put the broker's login in `~/.config/mosquitto_pub` (mode 600):
+   `-u <user>` and `-P <password>`, one per line.
+5. Let the pump's network reach Home Assistant. pfSense, Firewall -> Rules ->
+   LAN_IOT: pass, TCP, from the pump's address, to 172.30.0.22 port 8123. To
+   see whether it is needed: from a phone on that Wi-Fi, open
+   http://172.30.0.22:8123. `release.sh` cannot check this; it downloads the
+   image from the machine it runs on.
+6. Flash the pump once over USB. The flash layout is frozen from then on; the
+   build fails if a Zephyr upgrade moves it (`src/ota.c`).
+
+### Each release
+
+1. Bump `VERSION` (`PATCHLEVEL` or `VERSION_MINOR`, never `VERSION_TWEAK`).
+2. `scripts/release.sh "What changed"` on the host.
+3. Press Install in Home Assistant.
+
+A bad release: `scripts/release.sh --withdraw`. Pumps already running it need a
+fixed release with a **higher** version, since older ones are refused.
+
+### Tested, and not
+
+On native_sim with Mosquitto and Home Assistant 2025.10 in containers: install
+from Home Assistant, waiting for low water, progress, cancel, forced install,
+wrong SHA-256, wrong version in the image, 404, invalid manifest, rollback
+report, confirmation. **MCUboot itself has not run on the C3 yet.** On the
+bench, check:
+
+- an update end to end, and a reset during the test boot (must roll back);
+- how long the swap keeps the pump stopped (about 3 min of margin at
+  1.5 L/h with H dry);
+- the motor during a download: flash erases stall the C3's only core for tens
+  of ms at a time, so steps may be uneven.
 
 ## Simulator
 
@@ -372,4 +468,5 @@ reachable broker: `cmnd MqttHost <broker>`. How M2 was tested on pcut:
   `CalibrateMl <mL>` (HA number *Calibration volume*).
 - **Current**: set the TMC2209 VREF pot first (electronics.md §7).
 - **Not yet run on the C3**: Wi-Fi, the portal and the hardware watchdog are
-  built but untested on the chip. The DRAM use is 64 % with Wi-Fi.
+  built but untested on the chip. So are MCUboot and the updates
+  ("Tested, and not" above). The DRAM use is 85 % with Wi-Fi and updates.

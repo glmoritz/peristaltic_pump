@@ -234,7 +234,7 @@ config PUMP_STORE_PRIO
 
 config PUMP_STORE_STACK_SIZE
 	int "Storage work queue stack (bytes)"
-	default 2048
+	default 3072
 
 config PUMP_RESTART_DELAY_MS
 	int "Delay before a requested restart starts (ms)"
@@ -277,7 +277,12 @@ config PUMP_DISCOVERY_PREFIX
 
 config PUMP_NTP_SERVER
 	string "Default NTP server"
-	default "pool.ntp.org"
+	default "192.168.100.1"
+	help
+	  The gateway (pfSense) of the house's IoT Wi-Fi, which has no
+	  internet: pool.ntp.org is out of reach there. Without the time,
+	  the night schedule does not work. Change it at run time with
+	  `NtpServer`.
 
 config PUMP_MQTT_POLL_MS
 	int "Network thread poll period (ms)"
@@ -300,6 +305,12 @@ config PUMP_MQTT_HEALTHY_SESSION_S
 config PUMP_MQTT_PAYLOAD_SIZE
 	int "Largest MQTT payload built (bytes)"
 	default 1024
+
+config PUMP_MQTT_RX_PAYLOAD_SIZE
+	int "Largest MQTT payload accepted (bytes)"
+	default 640
+	help
+	  Holds a command or the release manifest. Longer ones are dropped.
 
 config PUMP_MQTT_RX_BUF_SIZE
 	int "MQTT client receive buffer (bytes)"
@@ -332,6 +343,49 @@ config PUMP_NTP_RETRY_S
 config PUMP_NTP_TIMEOUT_MS
 	int "Wait for one NTP answer (ms)"
 	default 5000
+
+endmenu
+
+# ---------------------------------------------------------------------------
+menu "Firmware update (OTA)"
+
+config PUMP_OTA_MANIFEST_TOPIC
+	string "MQTT topic of the release manifest"
+	default "condpump/firmware"
+	help
+	  Retained, published by scripts/release.sh, shared by every pump.
+	  The image itself is downloaded over HTTP from the URL in it.
+
+config PUMP_OTA_URL_SIZE
+	int "Longest image URL, with the NUL (bytes)"
+	default 160
+	range 32 256
+
+config PUMP_OTA_SUMMARY_SIZE
+	int "Longest release note, with the NUL (bytes)"
+	default 128
+	range 1 160
+
+config PUMP_OTA_TICK_MS
+	int "Update state machine period (ms)"
+	default 1000
+	help
+	  Runs on the storage queue, only while an update is in progress or
+	  the running image is not confirmed.
+
+config PUMP_OTA_LOW_WAIT_S
+	int "Wait for the reservoir to be low before rebooting (s)"
+	default 3600
+	help
+	  The pump is stopped while MCUboot swaps the images, so the reboot
+	  waits for L dry. After this long, H dry is enough.
+
+config PUMP_OTA_CONFIRM_S
+	int "Uptime before a new image may confirm itself (s)"
+	default 120
+	help
+	  It also needs the MQTT connection, the way to update it again. A
+	  reset before that returns to the previous image.
 
 endmenu
 

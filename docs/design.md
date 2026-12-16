@@ -1,6 +1,6 @@
 # Quiet Condensate Peristaltic Pump — Design Document
 
-Status: **draft v0.14** (2026-12-01) — requirements, concept, CAD v1 (`cad/`), electronics ([electronics.md](electronics.md)) and assembly instructions ([assembly/](assembly/README.md)).
+Status: **draft v0.15** (2026-12-16) — requirements, concept, CAD v1 (`cad/`), electronics ([electronics.md](electronics.md)) and assembly instructions ([assembly/](assembly/README.md)).
 This file is the single source of truth for the project and will evolve until
 the working prototype. Values marked **[TBC]** are assumptions waiting for a
 measurement or confirmation; see [Open questions](#11-open-questions).
@@ -722,7 +722,7 @@ table serves the shell (`cmnd <Command> [payload]`). It covers:
 - `Status`, `Params`, `Time`, `Backlog`;
 - the Tasmota aliases `TelePeriod` and `Timezone`.
 
-**HA entities (60)**, all accepted by HA 2026.11 in a test:
+**HA entities (61, with the firmware update entity)**, all accepted by HA 2026.11 in a test:
 
 - **Sensors**:
   - pump flow, commanded flow, rotor RPM, inflow estimate q̂, last measured
@@ -772,6 +772,18 @@ settings):
 
 **Button**: a short press silences the alarm buzzer for 1 h; holding it 5 s
 opens the portal.
+
+**Firmware updates** (M2.2, 2026-12-16; `firmware/README.md`): MCUboot with
+two slots and automatic rollback. MQTT announces a release and starts the
+update; the image comes over plain HTTP from Home Assistant's `www` folder,
+through Zephyr's `fota_http`. Decisions:
+
+- **HTTP for the image, not chunked MQTT**: `fota_http` is in Zephyr, while
+  MQTT would need our own protocol and a server to cut the file up;
+- **its own signing key**, not hello_eink's. The signature is what protects
+  the pump, so plain HTTP and an open `www` folder are acceptable;
+- **reboot only with the reservoir low** (L dry), because the pump is stopped
+  during the image swap and there are only ~81 mL above H.
 
 **Security**: no authentication beyond the broker's. Anyone on the LAN can use
 the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
@@ -907,3 +919,4 @@ the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
 | 2026-11-28 | 0.12 | **Firmware M2**: MQTT + Home Assistant discovery (60 entities, Tasmota topic layout) in a network thread that never blocks the control loop, with edge topics for the level sensors. Tasmota-style commands shared by MQTT and the shell (tunables, network, Wi-Fi, calibration, purge, restart). The captive portal also takes the MQTT settings and times out, so a power cut cannot strand the pump in AP mode. Also: telnet shell, NTP night schedule, calibration routine, buzzer mute button, task watchdog; flash writes moved off the control loop. Tested on native_sim against Mosquitto and Home Assistant 2026.11 |
 | 2026-11-30 | 0.13 | **Firmware M2.1**: restructured to the new workspace firmware guidelines. main() only initialises; a k_timer-paced control thread runs read → compute → actuate → publish. Fixed point everywhere (vendored libfixmath, integers in units) with a build check against float. Every constant in Kconfig. The controller test is now a ztest on native_sim |
 | 2026-12-01 | 0.14 | **Stripboard layout**: the 5 × 7 cm board is a 24 × 18 stripboard (strips along 7 cm). Hole-accurate layout with a connectivity/design-rule check and drawings in `cad/stripboard.py` (replaces `pcb_layout.py`): 25 cuts, 3 short links on top, 3 insulated wires underneath. Screw terminals (5.08 mm) for PSU, motor and sensors, entering through the side walls; USB-C through the bottom wall. Pin plan re-derived from the strips (§5.2): STEP 7, EN 21, UART 5/10, DIR strapped low, button 4, no buzzer. Sensor network unified (10 k / 20 k divider + 2.2 k pull-up for NPN). Two 1N5819 instead of one 1N5822. Confirmed: SuperMini 5V row on the right (USB up), TMC2209 "V985" EN top-left, buck module 8 × 7 holes with OUT left / IN right, + on top |
+| 2026-12-16 | 0.15 | **Firmware M2.2**: MCUboot and over-the-air updates (announced over MQTT, downloaded over HTTP with Zephyr's `fota_http`), Home Assistant update entity, release script, own signing key. Tested on native_sim; MCUboot not yet run on the C3 |

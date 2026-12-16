@@ -6,6 +6,7 @@
 #include <string.h>
 #include <strings.h>
 
+#include <zephyr/app_version.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 
@@ -13,6 +14,7 @@
 
 #include "app.h"
 #include "netcfg.h"
+#include "ota.h"
 #include "params.h"
 #include "report.h"
 #include "timesync.h"
@@ -213,6 +215,51 @@ static int c_restart(const char *name, const char *pl, struct jw *w)
 	return 0;
 }
 
+static int c_upgrade(const char *name, const char *pl, struct jw *w)
+{
+	struct ota_status o;
+	int err = 0;
+
+	if (strcmp(pl, "1") == 0) {
+		err = ota_install(false);
+	} else if (strcmp(pl, "2") == 0) {
+		err = ota_install(true);
+	} else if (strcmp(pl, "0") == 0) {
+		err = ota_cancel();
+	} else if (*pl != '\0') {
+		return error(w, name, "1 install, 2 install without waiting for low water, 0 cancel");
+	} else {
+		/* query */
+	}
+
+	switch (err) {
+	case 0:
+		break;
+	case -ENOENT:
+		return error(w, name, "no newer version on offer");
+	case -EAGAIN:
+		return error(w, name, "this version is still on its test boot");
+	case -EALREADY:
+		return error(w, name, "no update in progress");
+	case -EBUSY:
+	default:
+		return error(w, name, "an update is in progress");
+	}
+
+	ota_get_status(&o);
+	jw_obj_open(w, name);
+	jw_str(w, "installed", APP_VERSION_STRING);
+	jw_str(w, "latest", o.latest);
+	jw_str(w, "phase", ota_phase_name(o.phase));
+	if (o.percent >= 0) {
+		jw_int(w, "percent", o.percent);
+	}
+	jw_bool(w, "confirmed", o.confirmed);
+	jw_str(w, "note", o.note);
+	jw_obj_close(w);
+	return 0;
+}
+
 static int c_wificonfig(const char *name, const char *pl, struct jw *w)
 {
 	if (strcmp(pl, "2") != 0) {
@@ -272,6 +319,7 @@ static const struct cmd cmds[] = {
 	{"Save", c_simple, "store q_hat and the counters now"},
 	{"TestAlarm", c_test_alarm, "[s]  beep for s seconds"},
 	{"Restart", c_restart, "1  reboot"},
+	{"Upgrade", c_upgrade, "1 install the firmware on offer, 2 without waiting for low water, 0 cancel"},
 	{"WifiConfig", c_wificonfig, "2  reboot into the Wi-Fi setup portal"},
 	{"SSId", c_ssid, "[ssid]  Wi-Fi network (applied at restart)"},
 	{"Password", c_password, "[pass]  Wi-Fi password, - for none (at restart)"},

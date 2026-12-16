@@ -17,13 +17,13 @@ behind the AC indoor unit.
 - `pump_dimensions.png`: drawing of the Masterflow 20 (low resolution, values
   read in design.md §4.6).
 
-## State (2026-11-30)
+## State (2026-12-16)
 
 - Phase: **prototype v1 fully designed, nothing printed yet. Firmware M1 + M2
   done**: local control, simulator, shell, and Wi-Fi portal, MQTT + HA
   discovery, Tasmota-style commands and night mode. It builds for the C3 and
-  native_sim; M2 is tested on native_sim against Mosquitto and HA. Design doc
-  v0.12.
+  native_sim; M2 is tested on native_sim against Mosquitto and HA. **M2.2 adds
+  MCUboot + OTA**, tested the same way. Design doc v0.15.
   - CAD (`cad/`): pump head, reservoir, and the electronics housing on the
     pump's back wall.
   - Electronics: `docs/electronics.md`. The board is a **5 × 7 cm stripboard**
@@ -88,7 +88,9 @@ behind the AC indoor unit.
   - `control.c` is a pure function. Its closed-loop test is a ztest:
     `west build -p always -b native_sim -d build-test tests/control &&
     ./build-test/zephyr/zephyr.exe`. Run it after any control change.
-  - Build in the container: `west build -b esp32c3_supermini|native_sim`.
+  - Build in the container: `west build -b native_sim`, or for the pump
+    `west build --sysbuild -b esp32c3_supermini` (MCUboot; a plain C3 build is
+    refused on purpose).
     The simulator runs with `zephyr.exe -uart_stdinout` and the `sim …`
     commands.
   - Pin plan follows the stripboard (design.md §5.2): STEP 7, EN 21, UART TX
@@ -99,6 +101,22 @@ behind the AC indoor unit.
     (`main`) never blocks. Observers only get `app.h` (spinlock snapshot,
     event queue without waiting), and flash writes and reboots go to the `store`
     work queue. Keep it that way.
+  - OTA (M2.2, firmware/README.md "Firmware updates"): MQTT announces, HTTP
+    downloads (Zephyr `fota_http`, HA's `www` folder), `scripts/release.sh`
+    publishes. State machine in `ota.c`, decisions in `ota_manifest.c`
+    (`tests/ota`).
+    - The signing key `firmware/keys/*.pem` is gitignored and is **not**
+      hello_eink's. Backup: the user's KeePass, entry "Key Firmware Peristaltic
+      Pump". Restore it from there, never regenerate it.
+    - The flash layout is frozen by a `BUILD_ASSERT` in `ota.c`.
+    - HA's update schema rejects unknown JSON keys: status text goes in
+      `release_summary`.
+    - The house (`ssh pfsense`, `/mnt/nvmepool/docker/ARCHITECTURE.md`): HA is
+      172.30.0.22 (plain http on 8123 inside the LAN), Mosquitto 172.30.0.43
+      (login needed). The IoT Wi-Fi, 192.168.100.0/24, has no internet: NTP is
+      its gateway, 192.168.100.1. The HA container on pccasa is **not** the
+      real one. `scripts/release.env` (not in git) holds these values.
+    - MCUboot has not run on the real C3. Bench checks are listed in the README.
   - M3 (TMC2209 UART) is next. Wi-Fi, the portal and the watchdog have not
     run on the real C3 yet.
   - Testing MQTT on pcut (containers removed after the test, easy to recreate):

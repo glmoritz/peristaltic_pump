@@ -8,9 +8,15 @@
 #define PUMP_PERSIST_H_
 
 #include <stdbool.h>
+#include <stdint.h>
+
+#include <zephyr/kernel.h>
 
 /* Start the queue (main, at boot). */
 void persist_init(void);
+
+/* Run other flash work here (ota.c), after delay_ms; replaces a pending run. */
+void persist_schedule(struct k_work_delayable *work, int32_t delay_ms);
 
 /* Store q̂ and the counters from the latest control snapshot. */
 void persist_request_save(void);

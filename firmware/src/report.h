@@ -40,4 +40,7 @@ int report_state(char *buf, size_t size);
 /* stat/<topic>/PARAMS: every tunable, in its text form. */
 int report_params(char *buf, size_t size);
 
+/* stat/<topic>/OTA: the state of Home Assistant's update entity. */
+int report_ota(char *buf, size_t size);
+
 #endif /* PUMP_REPORT_H_ */

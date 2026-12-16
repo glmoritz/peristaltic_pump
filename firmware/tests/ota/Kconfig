@@ -1,0 +1,6 @@
+mainmenu "Firmware update test"
+
+# The firmware's own options (buffer sizes, waits).
+rsource "../../Kconfig.pump"
+
+source "Kconfig.zephyr"

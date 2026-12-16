@@ -1,3 +1,6 @@
 build/
 build-*/
 build-*.log
+# The signing key is never committed: keys/README.md
+keys/*.pem
+scripts/release.env

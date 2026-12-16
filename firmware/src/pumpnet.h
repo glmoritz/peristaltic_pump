@@ -12,7 +12,9 @@
  *   stat/<t>/STATE     controller state name               (all retained,
  *                      published on every edge, in order)
  *   stat/<t>/PARAMS    all tunables JSON (retained, on change)
+ *   stat/<t>/OTA       firmware versions and update progress JSON (retained)
  *   cmnd/<t>/<Command> commands (cmnd.h)  ->  stat/<t>/RESULT
+ *   CONFIG_PUMP_OTA_MANIFEST_TOPIC   release on offer (retained, subscribed)
  *   <prefix>/<component>/<t>/<object>/config   HA discovery (retained)
  */
 

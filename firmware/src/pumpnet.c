@@ -23,6 +23,7 @@
 #include "app.h"
 #include "cmnd.h"
 #include "netcfg.h"
+#include "ota.h"
 #include "params.h"
 #include "report.h"
 #include "timesync.h"
@@ -51,7 +52,7 @@ static uint16_t msg_id;
 
 static char topic_buf[128];
 static char payload[CONFIG_PUMP_MQTT_PAYLOAD_SIZE];
-static char cmd_in[256];
+static char cmd_in[CONFIG_PUMP_MQTT_RX_PAYLOAD_SIZE];
 static char result[1536];
 
 /* ---- Small helpers --------------------------------------------------------- */
@@ -83,10 +84,10 @@ static const char *on_off(bool b)
 
 /* ---- Home Assistant discovery ---------------------------------------------- */
 
-enum comp { C_SENSOR, C_BINARY, C_NUMBER, C_SWITCH, C_BUTTON };
+enum comp { C_SENSOR, C_BINARY, C_NUMBER, C_SWITCH, C_BUTTON, C_UPDATE };
 
 static const char *const comp_name[] = {"sensor", "binary_sensor", "number", "switch",
-					"button"};
+					"button", "update"};
 
 /*
  * One entity. Topics are "<prefix>:<leaf>", e.g. "tele:SENSOR"; for buttons
@@ -173,6 +174,8 @@ static const struct ent ents[] = {
 	{C_BUTTON, "test_alarm", "Test alarm", "cmnd:TestAlarm", "3", NULL, NULL, NULL,
 	 "mdi:bell-ring", DIAG},
 	{C_BUTTON, "restart", "Restart", "cmnd:Restart", "1", NULL, "restart", NULL, NULL, CONF},
+	/* Firmware: versions and progress from stat/OTA, Install button. */
+	{C_UPDATE, "firmware", "Firmware", "stat:OTA", "1", NULL, "firmware", NULL, NULL, CONF},
 	/* Numbers that are commands, not tunables. */
 	{C_NUMBER, "manual_flow", "Manual flow", "cmnd:Manual", "manual_q", "mL/h", NULL, NULL,
 	 "mdi:hand-water",
@@ -247,6 +250,10 @@ static void disc_entity(struct jw *w, const struct ent *e)
 			snprintk(tpl, sizeof(tpl), "{{ value_json.%s }}", e->key);
 			jw_str(w, "val_tpl", tpl);
 		}
+	} else if (e->comp == C_UPDATE) {
+		jw_topic_key(w, "stat_t", e->stat);
+		jw_topic_key(w, "cmd_t", "cmnd:Upgrade");
+		jw_str(w, "pl_inst", e->key);
 	} else {
 		jw_topic_key(w, "stat_t", e->stat);
 		if (e->key && e->comp == C_BINARY) {
@@ -389,6 +396,7 @@ static struct app_status last_sent;
 static int64_t last_sensor_ms;
 static int64_t last_tele_ms;
 static uint32_t last_params_gen;
+static uint32_t last_ota_gen;
 
 static int pub_sensor(const struct app_status *st, int64_t now)
 {
@@ -407,6 +415,15 @@ static int pub_params(void)
 		return -ENOSPC;
 	}
 	return pub(mk_topic("stat", "PARAMS"), payload, true);
+}
+
+static int pub_ota(void)
+{
+	last_ota_gen = ota_generation();
+	if (report_ota(payload, sizeof(payload)) < 0) {
+		return -ENOSPC;
+	}
+	return pub(mk_topic("stat", "OTA"), payload, true);
 }
 
 static int pub_state(void)
@@ -447,6 +464,7 @@ static int publish_all(void)
 	err = pub_params();
 	err = err ?: pub_sensor(&st, now);
 	err = err ?: pub_state();
+	err = err ?: pub_ota();
 	last_tele_ms = now;
 	return err;
 }
@@ -505,6 +523,12 @@ static void handle_publish(struct mqtt_client *c, const struct mqtt_publish_para
 		if (!strcmp(cmd_in, "online")) {
 			rediscover = true;
 		}
+		return;
+	}
+
+	if ((tlen == strlen(CONFIG_PUMP_OTA_MANIFEST_TOPIC)) &&
+	    (strncmp(t, CONFIG_PUMP_OTA_MANIFEST_TOPIC, tlen) == 0)) {
+		(void)ota_offer(cmd_in, len);
 		return;
 	}
 
@@ -680,6 +704,9 @@ static int session(int64_t *next_ntp)
 		 .qos = MQTT_QOS_0_AT_MOST_ONCE},
 		{.topic = {.utf8 = (uint8_t *)sub_ha, .size = strlen(sub_ha)},
 		 .qos = MQTT_QOS_0_AT_MOST_ONCE},
+		{.topic = {.utf8 = (const uint8_t *)CONFIG_PUMP_OTA_MANIFEST_TOPIC,
+			   .size = strlen(CONFIG_PUMP_OTA_MANIFEST_TOPIC)},
+		 .qos = MQTT_QOS_0_AT_MOST_ONCE},
 	};
 	struct mqtt_subscription_list sl = {
 		.list = subs, .list_count = ARRAY_SIZE(subs), .message_id = ++msg_id};
@@ -749,6 +776,9 @@ static int session(int64_t *next_ntp)
 		}
 		if (params_generation() != last_params_gen) {
 			err = err ?: pub_params();
+		}
+		if (ota_generation() != last_ota_gen) {
+			err = err ?: pub_ota();
 		}
 
 		now = k_uptime_get();

@@ -7,6 +7,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/util.h>
 
+#include "ota.h"
 #include "params.h"
 #include "pump.h"
 #include "pumpnet.h"
@@ -215,6 +216,30 @@ int report_state(char *buf, size_t size)
 	jw_int(&w, "events_dropped", st.events_dropped);
 	jw_int(&w, "cycle_overruns", st.cycle_overruns);
 	jw_bool(&w, "time_valid", timesync_valid());
+	jw_obj_close(&w);
+	return done(&w);
+}
+
+/* HA rejects the whole message if it has any key it does not know
+ * (MQTT_JSON_UPDATE_SCHEMA), so everything else goes in release_summary. */
+int report_ota(char *buf, size_t size)
+{
+	struct jw w;
+	struct ota_status o;
+
+	ota_get_status(&o);
+	jw_init(&w, buf, size);
+	jw_obj_open(&w, NULL);
+	jw_str(&w, "installed_version", APP_VERSION_STRING);
+	jw_str(&w, "latest_version", o.latest);
+	jw_str(&w, "release_summary", o.note);
+	if (o.percent >= 0) {
+		jw_int(&w, "update_percentage", o.percent);
+	} else {
+		jw_key(&w, "update_percentage");
+		jw_raw(&w, "null");
+	}
+	jw_bool(&w, "in_progress", o.phase != OTA_IDLE);
 	jw_obj_close(&w);
 	return done(&w);
 }

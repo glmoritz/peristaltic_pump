@@ -22,6 +22,12 @@ else()
     list(APPEND ZEPHYR_EXTRA_MODULES ${CMAKE_CURRENT_SOURCE_DIR}/modules/wifi_prov)
 endif()
 
+# The pump boots through MCUboot (sysbuild.conf). A plain image would not fit
+# its flash layout nor take updates.
+if(BOARD MATCHES "esp32c3" AND NOT SYSBUILD)
+    message(FATAL_ERROR "build for the pump with: west build --sysbuild -b ${BOARD}")
+endif()
+
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(peristaltic_pump)
 
@@ -33,6 +39,8 @@ target_sources(app PRIVATE
     src/level.c         # sensor debounce
     src/params.c        # tunables and saved state
     src/persist.c       # storage work queue
+    src/ota.c           # firmware update state machine
+    src/ota_manifest.c  # release manifest, version order (pure)
     src/pumpnet.c       # network thread: Wi-Fi, NTP, MQTT, HA
     src/netcfg.c        # network settings
     src/cmnd.c          # Tasmota-style commands

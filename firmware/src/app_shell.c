@@ -10,11 +10,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <zephyr/app_version.h>
 #include <zephyr/kernel.h>
 #include <zephyr/shell/shell.h>
 
 #include "app.h"
 #include "cmnd.h"
+#include "ota.h"
 #include "params.h"
 #include "pump.h"
 #include "pumpnet.h"
@@ -33,6 +35,7 @@ static int cmd_status(const struct shell *sh, size_t argc, char **argv)
 {
 	struct app_status st;
 	struct pumpnet_stats ns;
+	struct ota_status o;
 	char t[24];
 
 	ARG_UNUSED(argc);
@@ -66,6 +69,9 @@ static int cmd_status(const struct shell *sh, size_t argc, char **argv)
 	shell_print(sh, "network    Wi-Fi %s %s, MQTT %s (%u connects), time %s",
 		    wifi_prov_get_ssid(), wifi_prov_get_ip(), ns.mqtt_up ? "up" : "down",
 		    ns.mqtt_connects, (t[0] != '\0') ? t : "not set");
+	ota_get_status(&o);
+	shell_print(sh, "firmware   %s%s, latest %s, update %s", APP_VERSION_STRING,
+		    o.confirmed ? "" : " (TEST BOOT)", o.latest, ota_phase_name(o.phase));
 	return 0;
 }
 
