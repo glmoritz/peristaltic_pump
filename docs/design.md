@@ -1,6 +1,6 @@
 # Quiet Condensate Peristaltic Pump — Design Document
 
-Status: **draft v0.15** (2026-12-16) — requirements, concept, CAD v1 (`cad/`), electronics ([electronics.md](electronics.md)) and assembly instructions ([assembly/](assembly/README.md)).
+Status: **draft v0.16** (2026-12-18) — requirements, concept, CAD v1 (`cad/`), electronics ([electronics.md](electronics.md)) and assembly instructions ([assembly/](assembly/README.md)).
 This file is the single source of truth for the project and will evolve until
 the working prototype. Values marked **[TBC]** are assumptions waiting for a
 measurement or confirmation; see [Open questions](#11-open-questions).
@@ -367,10 +367,11 @@ If the space is tight, the options are:
 > **Build details:** the perfboard layout, connections, BOM, housing and bring-up are
 > in **[electronics.md](electronics.md)**. The perfboard uses through-hole parts:
 > a **P6KE24A** TVS instead of the SMBJ22A, a **PTC 1.1 A** resettable fuse,
-> two **1N5819** Schottkys for reverse polarity (one to the motor supply, one to
-> the buck), and an R2 10 k pull-up on EN. The board is a **5 × 7 cm stripboard**
-> laid out hole by hole in `cad/stripboard.py`, with screw terminals for every
-> cable.
+> one **1N5819** Schottky for reverse polarity (it feeds VM, and the buck runs
+> from VM), and an R2 10 k pull-up on EN. The board is a **10 × 10 cm
+> breadboard-style board cut to 90 × 52 mm** (5-hole strips between vertical
+> bus lines), laid out hole by hole in `cad/stripboard.py`, with screw
+> terminals for every cable.
 
 ### 5.1 Block diagram
 
@@ -411,18 +412,19 @@ ESP32-C3 3V3 ──► TMC2209 VIO
       module, Q11]**.
   - **Phase 2, UART.** Our own small register module adds software current
     control, StealthChop tuning and diagnostics: overtemperature, open load,
-    and StallGuard (only works at higher speed). Wire PDN_UART to GPIO6/7 from
+    and StallGuard (only works at higher speed). Wire PDN_UART to GPIO5/10 from
     the start so phase 2 needs no rework.
 - The electronics are **inside a wall recess next to water**:
   - put the electronics box **above** the reservoir, never below it;
   - route cables with drip loops;
   - conformal coat the boards (optional).
 
-### 5.2 ESP32-C3 SuperMini pin plan (stripboard, 2026-12-01)
+### 5.2 ESP32-C3 SuperMini pin plan (2026-12-01, board changed 2026-12-18)
 
 The pin plan avoids the strapping pins GPIO2, 8 and 9, the onboard LED on
-GPIO8, and the USB pins GPIO18/19. It follows the stripboard strips
-(electronics.md §2), so most signals need no wire link.
+GPIO8, and the USB pins GPIO18/19. It was derived from the first stripboard
+layout (2026-12-01) and kept unchanged for the breadboard-style board
+(electronics.md §2), so the firmware is unaffected.
 
 | GPIO | Function |
 |------|----------|
@@ -430,7 +432,7 @@ GPIO8, and the USB pins GPIO18/19. It follows the stripboard strips
 | 1 | Level sensor HIGH (input, divider + RC) |
 | 4 | Push button, optional (mute alarm, hold 5 s → Wi-Fi portal) |
 | 5 | TMC2209 UART TX → 1 kΩ → PDN_UART (used from phase 2) |
-| 6 | **Reserved, never drive**: it shares the GND strip with TMC DIR |
+| 6 | Spare, unwired (on the first stripboard it shared the GND strip with TMC DIR; now it has a strip of its own) |
 | 7 | TMC2209 STEP |
 | 10 | TMC2209 UART RX ← PDN_UART (used from phase 2) |
 | 20 | Unwired. Only satisfies the step/dir driver's mandatory `dir-gpios` |
@@ -849,9 +851,11 @@ the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
   2. Reservoir, **done (v1, 2026-11-25)**.
   3. Electronics enclosure, **done (v1, 2026-11-25)**.
 - **Electronics housing (v1, 2026-11-25)**: `cad/electronics.py`.
-  - A 91 × 35 × 59 mm box bolted to the pump head's **+y (back) wall** with
-    2× M3 into heat-set inserts (added to `pump_base`).
-  - It holds a 5 × 7 cm perfboard on 4 printed M2 studs.
+  - A 111 × 35 × 61 mm box bolted to the pump head's **+y (back) wall** with
+    2× M3 into heat-set inserts (added to `pump_base`). It overhangs the
+    86 mm pump head by 12.5 mm per side (it was 91 × 59 for the 5 × 7 cm
+    stripboard).
+  - It holds the 90 × 52 mm board on 4 printed M2 studs.
   - Cable holes are in the bottom, USB-C is on the side, and the vents are in
     the front lid. There are no openings on top.
 - **Assembly instructions (LEGO style)**: `cad/instructions.py` renders every
@@ -859,8 +863,9 @@ the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
   lays out the pages. The result is
   **[assembly/assembly_instructions.pdf](assembly/assembly_instructions.pdf)**:
   a cover, a parts inventory and 18 steps.
-- **Stripboard layout**: `cad/stripboard.py` holds the hole-by-hole layout,
-  checks its connectivity (nets, shorts, isolated pins, parts under bodies),
+- **Board layout**: `cad/stripboard.py` holds the hole-by-hole layout,
+  checks its connectivity (nets, shorts, isolated pins, parts under bodies,
+  one net per bus pair),
   and draws both sides plus the build tables in `docs/electronics/`. The
   housing's openings come from the same data.
 - **CAD assumptions to verify on the bench** (all are parameters in
@@ -920,3 +925,4 @@ the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
 | 2026-11-30 | 0.13 | **Firmware M2.1**: restructured to the new workspace firmware guidelines. main() only initialises; a k_timer-paced control thread runs read → compute → actuate → publish. Fixed point everywhere (vendored libfixmath, integers in units) with a build check against float. Every constant in Kconfig. The controller test is now a ztest on native_sim |
 | 2026-12-01 | 0.14 | **Stripboard layout**: the 5 × 7 cm board is a 24 × 18 stripboard (strips along 7 cm). Hole-accurate layout with a connectivity/design-rule check and drawings in `cad/stripboard.py` (replaces `pcb_layout.py`): 25 cuts, 3 short links on top, 3 insulated wires underneath. Screw terminals (5.08 mm) for PSU, motor and sensors, entering through the side walls; USB-C through the bottom wall. Pin plan re-derived from the strips (§5.2): STEP 7, EN 21, UART 5/10, DIR strapped low, button 4, no buzzer. Sensor network unified (10 k / 20 k divider + 2.2 k pull-up for NPN). Two 1N5819 instead of one 1N5822. Confirmed: SuperMini 5V row on the right (USB up), TMC2209 "V985" EN top-left, buck module 8 × 7 holes with OUT left / IN right, + on top |
 | 2026-12-16 | 0.15 | **Firmware M2.2**: MCUboot and over-the-air updates (announced over MQTT, downloaded over HTTP with Zephyr's `fota_http`), Home Assistant update entity, release script, own signing key. Tested on native_sim; MCUboot not yet run on the C3 |
+| 2026-12-18 | 0.16 | **Board changed to a 10 × 10 cm breadboard-style board** (the user's new board: 6 pairs of vertical bus lines, two of them in the middle, with 5-hole horizontal strips between them), cut to 90 × 52 mm (32 × 18 holes). `cad/stripboard.py` rewritten for it: the ESP32 and the TMC2209 each straddle a bus pair, power goes through 16 copper-side solder bridges, 4 insulated links on top, 4 insulated wires underneath, 1 drilled hole (was 25 cuts). The checker also proves no bus pair carries two nets, so the layout holds whether the pair's two lines are joined or not. The buck now runs from VM (D4 removed). GPIO6 is no longer tied to GND. Housing 111 × 35 × 61 mm (was 91 × 59), upper lid-screw pillars moved to z = 35 to clear J1's cable hole. Pin plan and firmware unchanged |

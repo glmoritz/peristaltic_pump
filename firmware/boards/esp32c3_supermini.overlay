@@ -1,13 +1,12 @@
 /*
- * ESP32-C3 SuperMini on the pump stripboard (docs/electronics.md, layout in
- * cad/stripboard.py; design.md §5.2). The pin choice follows the strips, so
- * most signals need no wire link:
+ * ESP32-C3 SuperMini on the pump board (docs/electronics.md, layout in
+ * cad/stripboard.py; design.md §5.2):
  *   GPIO7  STEP          GPIO21 EN (+ 10k pull-up)
  *   GPIO0  level L       GPIO1  level H       GPIO4  button (optional)
  *   GPIO5  UART TX -> 1k -> PDN_UART, GPIO10 UART RX = PDN_UART (phase 2)
- * RESERVED, never drive: GPIO6 shares the GND strip with TMC DIR (DIR is
- * strapped low; reverse the motor by swapping one coil's wires, or in phase 2
- * with GCONF.shaft). GPIO20 is unwired and only serves the driver's
+ * TMC DIR is strapped low on the board: reverse the motor by swapping one
+ * coil's wires, or in phase 2 with GCONF.shaft. GPIO6 is spare and unwired.
+ * GPIO20 is unwired and only serves the driver's
  * mandatory dir-gpios. GPIO2/8/9 (strapping) and 18/19 (USB) are not used;
  * GPIO8 keeps driving the on-board LED.
  */

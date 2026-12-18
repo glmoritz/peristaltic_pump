@@ -150,10 +150,11 @@ SENSOR_H_FACE = ("+x", 12.0)       # H sensor on the +x wall, centred at y = +12
 # --------------------------------------------------------------------------
 # Electronics: perfboard + housing bolted to the pump head's +y (back) wall
 # --------------------------------------------------------------------------
-PERF_W = 70.0                  # 5 x 7 cm perfboard, landscape: u along x, v along z
-PERF_H = 50.0
+import stripboard as _sb  # noqa: E402
+PERF_W = _sb.BOARD_W           # 10 x 10 cm breadboard-style board cut to 90 x 52 (cad/stripboard.py),
+PERF_H = _sb.BOARD_H           #   landscape: u along x, v along z
 PERF_T = 1.6
-PERF_HOLE_INSET = 2.5          # [TBC] mounting-hole centres from the board edges
+PERF_HOLE_INSET = 2.5          # mounting holes, drilled after cutting the board, centres from the edges
 PERF_HOLE_D = 2.0              # M2
 PERF_COMP_MAX_H = 20.0         # tallest part above the board (TMC2209 + heatsink on sockets)
 STUD_D = 6.0
@@ -178,4 +179,4 @@ PCB_TERMINAL_CENTRE = {j: _terminal_centre(j) for j in ("J1", "J2", "J3")}
 # terminal centre). J2 is raised 3.5 mm to clear the lower lid-screw pillar.
 BOX_CABLE_HOLES = (("J3", -1, 6.0, 0.0), ("J1", +1, 6.5, 0.0), ("J2", +1, 6.0, 3.5))
 BOX_SIDE_GAP = 8.0             # board edge to side wall: room for the lid-screw pillars
-BOX_LID_SCREW_Z = (-4.0, 33.0) # lid screws on both side pillars (pump z coordinates)
+BOX_LID_SCREW_Z = (-4.0, 35.0) # lid screws on both side pillars (pump z coordinates); 35 clears J1

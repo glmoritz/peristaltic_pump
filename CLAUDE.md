@@ -17,21 +17,31 @@ behind the AC indoor unit.
 - `pump_dimensions.png`: drawing of the Masterflow 20 (low resolution, values
   read in design.md §4.6).
 
-## State (2026-12-16)
+## State (2026-12-18)
 
 - Phase: **prototype v1 fully designed, nothing printed yet. Firmware M1 + M2
   done**: local control, simulator, shell, and Wi-Fi portal, MQTT + HA
   discovery, Tasmota-style commands and night mode. It builds for the C3 and
   native_sim; M2 is tested on native_sim against Mosquitto and HA. **M2.2 adds
-  MCUboot + OTA**, tested the same way. Design doc v0.15.
+  MCUboot + OTA**, tested the same way. Design doc v0.16.
   - CAD (`cad/`): pump head, reservoir, and the electronics housing on the
     pump's back wall.
-  - Electronics: `docs/electronics.md`. The board is a **5 × 7 cm stripboard**
-    (24 × 18, strips along 7 cm), laid out hole by hole in
-    `cad/stripboard.py`, which holds the data, a connectivity/DRC check and
-    the drawings. Run `python3 cad/stripboard.py` after any change.
-    25 cuts, 3 top links, 3 insulated wires underneath. All cables go to
-    5.08 mm screw terminals through the side walls; USB-C exits the bottom.
+  - Electronics: `docs/electronics.md`. Since 2026-12-18 the board is a
+    **10 × 10 cm breadboard-style board cut to 90 × 52 mm** (32 × 18 holes:
+    6 pairs of vertical bus lines, two of them in the middle, with 5-hole
+    horizontal strips between them). The user bought it to replace the
+    5 × 7 cm stripboard, because it is easier to solder.
+    - It is laid out hole by hole in `cad/stripboard.py` (name kept), which
+      holds the data, a connectivity/DRC check and the drawings. Run
+      `python3 cad/stripboard.py` after any change.
+    - 16 copper-side solder bridges, 4 insulated top links, 4 insulated
+      wires underneath, 1 drilled hole. The ESP32 and the TMC2209 each
+      straddle a bus pair.
+    - The checker enforces one net per bus pair, so the layout holds whether
+      a pair's two lines are joined or not (not yet measured).
+    - All cables go to 5.08 mm screw terminals through the side walls; USB-C
+      exits the bottom. Housing 111 × 35 × 61 mm, which overhangs the 86 mm
+      pump head.
   - LEGO-style assembly instructions: `docs/assembly/`, as a PDF and PNG
     pages.
 - Build everything with `cad/build.sh` (headless FreeCAD, ~2 min). It
@@ -93,9 +103,9 @@ behind the AC indoor unit.
     refused on purpose).
     The simulator runs with `zephyr.exe -uart_stdinout` and the `sim …`
     commands.
-  - Pin plan follows the stripboard (design.md §5.2): STEP 7, EN 21, UART TX
-    5 / RX 10, level 0/1, button 4. **TMC DIR is strapped to GND and GPIO6
-    shares that GND strip: never drive GPIO6.** `dir-gpios` points at unwired
+  - Pin plan (design.md §5.2): STEP 7, EN 21, UART TX 5 / RX 10, level 0/1,
+    button 4. **TMC DIR is strapped to GND** on the board. GPIO6 is spare
+    (the old stripboard tied it to GND). `dir-gpios` points at unwired
     GPIO20 only because the driver requires it.
   - M2 is done (design.md §6.5, firmware/README.md). Rule: the control loop
     (`main`) never blocks. Observers only get `app.h` (spinlock snapshot,
@@ -131,9 +141,10 @@ behind the AC indoor unit.
   1. The user prints and tests the pump head (torque test, choose the gap
      insert) and the reservoir (watertightness). Feed the results back into
      `params.py` and design.md.
-  2. The user solders the stripboard (docs/electronics.md §4). Still [TBC]:
-     the SuperMini row spacing (15.24 assumed) and USB offset, the buck's max
-     input voltage, the corner-hole inset/diameter. Confirmed on 2026-12-01:
+  2. The user cuts and solders the board (docs/electronics.md §1, §4).
+     Still [TBC]: the board's grid (32 holes across on 2.54 mm, strips and
+     bus lines on the same rows), the SuperMini row spacing (15.24 assumed)
+     and USB offset, and the buck's max input voltage. Confirmed on 2026-12-01:
      SuperMini 5V row on the right (USB up), TMC2209 "V985" EN top-left, buck
      8 × 7 holes with OUT left / IN right, + on top.
   3. Firmware M3: TMC2209 UART (current, StallGuard, DRV_STATUS → HA).

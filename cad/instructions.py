@@ -313,7 +313,7 @@ def main():
 
     el_s = "Electronics"
     step(el_s, "Solder the board", [], [((0, 0, 0), board_items)], [("board", 1)],
-         "Solder by following docs/electronics.md (stripboard: cuts first, low parts, then sockets). "
+         "Cut the board to 90 x 52 mm, then solder by following docs/electronics.md (bridges, low parts, then sockets). "
          "Set the buck to 5.0 V BEFORE fitting the ESP32 and the sensors.", look=(-0.25, -1.0, -0.35))
     pump_full = [(base, GREY), (motor, DARK), (plid, GREY)] + [(s, STEEL) for s in lid_screws]
     step(el_s, "Box on the pump", pump_full,
