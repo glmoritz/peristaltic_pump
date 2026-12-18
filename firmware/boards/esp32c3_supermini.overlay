@@ -21,11 +21,12 @@
 
 	zephyr,user {
 		/*
-		 * Level sensors through the R/C network of electronics.md §5,
-		 * which already pulls the line, so no internal pull here.
-		 * [TBC Q2] ACTIVE_LOW assumes an NPN normally-open sensor that
-		 * pulls its output low when it sees water. Flip to
-		 * GPIO_ACTIVE_HIGH for a push-pull or PNP sensor.
+		 * Level sensors through the R/C network of electronics.md §6
+		 * (10k series, 20k to GND, 100 nF; no pull-up), which already
+		 * pulls the line, so no internal pull here.
+		 * Q2, measured 2026-12-18 on the bench: the sensor drives its
+		 * output high when dry and low when wet (PNP-NC or push-pull,
+		 * not open collector). So low = wet: ACTIVE_LOW.
 		 */
 		level-low-gpios = <&gpio0 0 GPIO_ACTIVE_LOW>;
 		level-high-gpios = <&gpio0 1 GPIO_ACTIVE_LOW>;
