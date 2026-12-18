@@ -8,7 +8,7 @@
 | 1 | E2–F2 | 2 | 2.5 mm | ESP GND -> GND line |
 | 2 | E9–F9 | 2 | 2.5 mm | GND row for RBL, RBH, CL |
 | 3 | E15–F15 | 2 | 2.5 mm | J3 GND -> GND line |
-| 4 | G10–H10 | 2 | 2.5 mm | buck OUT+ -> +5V line |
+| 4 | G17–H17 | 2 | 2.5 mm | buck OUT+ -> +5V line |
 | 5 | M2–Q2 | 5 | 16.8 mm | GND across the middle + TMC DIR (tinned wire) |
 | 6 | U2–V2 | 2 | 2.5 mm | TMC DIR row -> GND line |
 | 7 | V5–W5 | 2 | 2.5 mm | GND lines V <-> W |
@@ -26,16 +26,16 @@
 | 4 | motor 2A -> J2 | component | Y6 → Y1 |
 | 5 | J3 5V -> +5V line | component | E17 → G17 |
 | 6 | JP1 -> ESP 5V pin | copper | I18 → E1 |
-| 7 | GND: left line -> middle | copper | F9 → M9 |
+| 7 | GND: left line -> middle | copper | F5 → N5 |
 | 8 | 3V3: ESP -> TMC VDD | copper | B3 → Z3 |
-| 9 | VM -> buck IN+ | copper | L17 → Y9 |
+| 9 | VM -> buck IN+ | copper | L10 → Y9 |
 | 10 | IO1 -> sensor H network | copper | C7 → E12 |
 
 | Part | Holes | What |
 |---|---|---|
 | U1 | 5V D1, GND D2, 3V3 D3, IO4 D4, IO3 D5, IO2 D6, IO1 D7, IO0 D8, IO5 J1, IO6 J2, IO7 J3, IO8 J4, IO9 J5, IO10 J6, IO20 J7, IO21 J8 | ESP32-C3 SuperMini, USB-C down, chip side up |
 | U3 | DIR S2, STEP S3, CLK S4, UART S5, PDN S6, MS2 S7, MS1 S8, EN S9, GND X2, VDD X3, 1B X4, 1A X5, 2A X6, 2B X7, GND2 X8, VM X9 | TMC2209 StepStick, EN/VM at the top |
-| U2 | OUT+ H10, OUT- M10, IN+ H17, IN- M17 | Buck module turned 90 deg: + pins left, IN on top |
+| U2 | IN+ I10, IN- M10, OUT+ I17, OUT- N17 | Buck module turned 90 deg: + pins left, IN at the bottom, OUT on top |
 | J1 | + AB15, - AB17 | PSU 19 V in, 2-pole 5.08 mm |
 | J2 | 2A AB1, 1B AB3, 1A AB5, 2B AB7 | Motor, 4-pole 5.08 mm |
 | J3 | L A11, H A13, GND A15, 5V A17 | Level sensors, 4-pole 5.08 mm |
@@ -51,7 +51,5 @@
 | RBH | 1 A7, 2 A9 | 20k, sensor H to GND, standing |
 | CL | 1 D11, 2 D9 | 100 nF, sensor L filter to GND |
 | CH | 1 C13, 2 C15 | 100 nF, sensor H filter to GND |
-| RPL | 1 E11, 2 G11 | 2.2k, sensor L pull-up to 5 V (NPN only), standing, lead over the GND line |
-| RPH | 1 E13, 2 G13 | 2.2k, sensor H pull-up to 5 V (NPN only), standing, lead over the GND line |
 | JP1 | +5V G18, ESP H18 | 2-pin header + jumper cap: +5V -> ESP 5V pin. Remove when USB is plugged in |
 | SW1 | 1 C4, 2 C2 | optional push button, 2 wires (IO4 / GND) |

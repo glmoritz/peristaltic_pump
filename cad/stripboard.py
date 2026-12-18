@@ -106,9 +106,12 @@ PARTS = {
     "U3": dict(desc="TMC2209 StepStick, EN/VM at the top", kind="module", socket=True,
                pins={**column(18, 1, TMC_LOG), **column(23, 1, TMC_PWR)},
                body=(X(18) - 0.5, 0.5, X(23) + 0.5, 8.5), h=20.0),
-    "U2": dict(desc="Buck module turned 90 deg: + pins left, IN on top", kind="module", socket=False,
-               pins={"OUT+": (7, 9), "OUT-": (12, 9), "IN+": (7, 16), "IN-": (12, 16)},
-               body=(X(7) - 0.5, 8.5, X(12) + 0.5, 16.5), h=6.0),
+    # 21 x 16.7 mm. Top view: IN on the left, OUT on the right, + on top, IN+ level with OUT+.
+    # IN+ to OUT+ 7 steps, IN+ to IN- 5 steps, OUT+ to OUT- 6 steps (2.54 mm each).
+    # Turned 90 deg anticlockwise: + pins on column I, IN- on line M, OUT- on line N.
+    "U2": dict(desc="Buck module turned 90 deg: + pins left, IN at the bottom, OUT on top", kind="module",
+               socket=False, pins={"IN+": (8, 9), "IN-": (12, 9), "OUT+": (8, 16), "OUT-": (13, 16)},
+               body=(X(8) - 0.29, 8.36, X(13) + 0.29, 16.64), h=6.0),
     # screw terminals, 5.08 mm, wires enter from the board edge --------------
     "J1": dict(desc="PSU 19 V in, 2-pole 5.08 mm", kind="term", face="right",
                pins={"+": (27, 14), "-": (27, 16)}, body=(X(27) - 1.5, 13.0, X(27) + 1.5, 17.0), h=10.0),
@@ -132,7 +135,7 @@ PARTS = {
                body=(X(8) - 0.4, 1.5, X(8) + 0.4, 3.5), h=2.5),
     "R2": dict(desc="10k, EN pull-up to 3V3, diagonal (under U1)", kind="res", pins=two(4, 2, 7, 7),
                body=(4.8, 3.4, 6.2, 5.6), h=2.5),
-    # level sensors: RP only for NPN sensors --------------------------------
+    # level sensors (output high = dry, low = wet, measured 2026-12-18: no pull-up) --
     "RSL": dict(desc="10k, sensor L series", kind="res", pins=two(2, 10, 2, 7),
                 body=(X(2) - 0.4, 7.3, X(2) + 0.4, 9.7), h=2.5),
     "RSH": dict(desc="10k, sensor H series, standing", kind="res", stand=True, pins=two(3, 12, 3, 11),
@@ -145,10 +148,6 @@ PARTS = {
                body=(X(3) - 0.45, 8.2, X(3) + 0.45, 9.8), h=5.0),
     "CH": dict(desc="100 nF, sensor H filter to GND", kind="cap", pins=two(2, 12, 2, 14),
                body=(X(2) - 0.45, 12.2, X(2) + 0.45, 13.8), h=5.0),
-    "RPL": dict(desc="2.2k, sensor L pull-up to 5 V (NPN only), standing, lead over the GND line",
-                kind="res", stand=True, pins=two(4, 10, 6, 10), body=around(4, 10), h=9.0),
-    "RPH": dict(desc="2.2k, sensor H pull-up to 5 V (NPN only), standing, lead over the GND line",
-                kind="res", stand=True, pins=two(4, 12, 6, 12), body=around(4, 12), h=9.0),
     # 5 V jumper: pull the cap to run the ESP32 from USB alone (debugging with the motor live)
     "JP1": dict(desc="2-pin header + jumper cap: +5V -> ESP 5V pin. Remove when USB is plugged in",
                 kind="hdr", pins=two(6, 17, 7, 17, "+5V", "ESP"),
@@ -170,7 +169,7 @@ BRIDGES = [
     ((4, 1), (5, 1), "ESP GND -> GND line"),
     ((4, 8), (5, 8), "GND row for RBL, RBH, CL"),
     ((4, 14), (5, 14), "J3 GND -> GND line"),
-    ((6, 9), (7, 9), "buck OUT+ -> +5V line"),
+    ((6, 16), (7, 16), "buck OUT+ -> +5V line"),
     ((12, 1), (16, 1), "GND across the middle + TMC DIR (tinned wire)"),
     ((20, 1), (21, 1), "TMC DIR row -> GND line"),
     ((21, 4), (22, 4), "GND lines V <-> W"),
@@ -190,9 +189,9 @@ LINKS = [
     ((24, 5), (24, 0), "top", "motor 2A -> J2"),
     ((4, 16), (6, 16), "top", "J3 5V -> +5V line"),
     ((8, 17), (4, 0), "back", "JP1 -> ESP 5V pin"),
-    ((5, 8), (12, 8), "back", "GND: left line -> middle"),
+    ((5, 4), (13, 4), "back", "GND: left line -> middle"),
     ((1, 2), (25, 2), "back", "3V3: ESP -> TMC VDD"),
-    ((11, 16), (24, 8), "back", "VM -> buck IN+"),
+    ((11, 9), (24, 8), "back", "VM -> buck IN+"),
     ((2, 6), (4, 11), "back", "IO1 -> sensor H network"),
 ]
 
@@ -202,7 +201,7 @@ NETS = {
     "VM":     ["D1.K", "U3.VM", "C1.+", "U2.IN+"],
     "J1+":    ["J1.+", "F1.1"],
     "VPROT":  ["F1.2", "D1.A", "D2.K"],
-    "+5V":    ["U2.OUT+", "JP1.+5V", "J3.5V", "RPL.2", "RPH.2"],
+    "+5V":    ["U2.OUT+", "JP1.+5V", "J3.5V"],
     "5V_ESP": ["JP1.ESP", "U1.5V"],
     "3V3":    ["U1.3V3", "U3.VDD", "R2.1"],
     "STEP":   ["U1.IO7", "U3.STEP"],
@@ -213,8 +212,8 @@ NETS = {
     "M1B":    ["U3.1B", "J2.1B"],
     "M2A":    ["U3.2A", "J2.2A"],
     "M2B":    ["U3.2B", "J2.2B"],
-    "OUT_L":  ["J3.L", "RSL.1", "CL.1", "RPL.1"],
-    "OUT_H":  ["J3.H", "RSH.1", "CH.1", "RPH.1"],
+    "OUT_L":  ["J3.L", "RSL.1", "CL.1"],
+    "OUT_H":  ["J3.H", "RSH.1", "CH.1"],
     "LVL_L":  ["U1.IO0", "RSL.2", "RBL.1"],
     "LVL_H":  ["U1.IO1", "RSH.2", "RBH.1"],
     "BTN":    ["U1.IO4", "SW1.1"],
@@ -546,7 +545,7 @@ def draw(mirror):
             u, v = uv(*h)
             ax.add_patch(Circle((u, v), 0.55, fc="#d4af37", ec="k", lw=0.5, zorder=8))
             if d["kind"] in ("module", "term"):
-                inner = {"U1": 3, "U3": 18, "U2": 7}
+                inner = {"U1": 3, "U3": 18, "U2": 8}
                 if part in inner:
                     dx = 0.8 if h[0] == inner[part] else -0.8
                     if part == "U1" or part == "U3":

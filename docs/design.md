@@ -1,6 +1,6 @@
 # Quiet Condensate Peristaltic Pump — Design Document
 
-Status: **draft v0.18** (2026-12-18) — requirements, concept, CAD v1 (`cad/`), electronics ([electronics.md](electronics.md)) and assembly instructions ([assembly/](assembly/README.md)).
+Status: **draft v0.19** (2026-12-18) — requirements, concept, CAD v1 (`cad/`), electronics ([electronics.md](electronics.md)) and assembly instructions ([assembly/](assembly/README.md)).
 This file is the single source of truth for the project and will evolve until
 the working prototype. Values marked **[TBC]** are assumptions waiting for a
 measurement or confirmation; see [Open questions](#11-open-questions).
@@ -446,16 +446,16 @@ layout (2026-12-01) and kept unchanged for the breadboard-style board
 
 ### 5.3 Sensor interface
 
-The interface depends on the output variant of the sensor **[TBC Q2]**:
+**Decided (bench test on the bare C3, 2026-12-18):** the sensor's output
+**drives high when dry and low when wet**, and it works from a 5 V supply.
+It is push-pull or PNP-NC, not NPN open collector: with no pull-up, the 20 k
+to GND would have held an open collector low, and the pin went high when dry.
 
-- **NPN / open collector**: pull up to 3.3 V, then wire directly to the GPIO.
-  This is the simplest option.
-- **"V" / push-pull (output = supply)**: power at 5 V and use a divider of
-  10 k + 20 k to bring the output to 3.3 V logic.
-- **PNP**: use a divider to GND.
-
-Add 100 nF + 10 k RC filtering, plus a software debounce of about 2 s, because
-ripples on the water surface cause chatter.
+- Power the sensors at 5 V and bring the output to 3.3 V logic with a
+  10 k series + 20 k to GND divider. **No pull-up.**
+- 100 nF to GND at the input for RC filtering, plus a software debounce of
+  about 2 s, because ripples on the water surface cause chatter.
+- The firmware's `GPIO_ACTIVE_LOW` (low = wet) matches.
 
 ## 6. Control strategy
 
@@ -606,7 +606,8 @@ EMERGENCY (+120 s) → PROBLEM (+165 s), as in the host test.
 - **Next**: M2 (Wi-Fi, MQTT + HA discovery, night mode) is done, see below;
   M3 adds the TMC2209 UART module.
 - **To check on the bench**:
-  - sensor polarity (Q2; the overlay assumes NPN, wet = low);
+  - sensor polarity: **done** (2026-12-18, high = dry, low = wet; the
+    overlay's `GPIO_ACTIVE_LOW` is right);
   - rotor direction;
   - V_rev calibration (`Calibrate`, then `CalibrateMl`, into a cup).
 
@@ -899,7 +900,7 @@ the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
 | # | Question | Why it matters |
 |---|----------|----------------|
 | Q1 | **Motor** (frame 38 × 38, body 33 mm, holes 31 mm square, hub Ø16.8 × 11 with set screw, **no rating label**; all measured). Still useful: **coil resistance** (to estimate rated current), mount screw thread (M3?), pilot boss Ø | VREF setting; the CAD uses clearances meanwhile |
-| Q2 | **Sensor**: output variant (NPN/PNP/V/RS485), supply range, model number on the label; caliper check of the drawing | Interface circuit, wall thickness |
+| Q2 | **Sensor**: ~~output variant~~ **answered 2026-12-18: output high = dry, low = wet (push-pull or PNP-NC), works at 5 V; no pull-up needed**. Still open: supply range, model number on the label, wire colours (red / yellow / black) against the drawing, caliper check of the drawing | Wall thickness |
 | Q10 | **Wall recess** (deferred, the wall is not being opened now): W × H × D, where the AC drain hose enters, where the drain outlet is, how it is accessed for maintenance, and whether a **taller reservoir** fits | Final envelope, overflow margin, pump head placement |
 | Q11 | **TMC2209 module** (16-pin StepStick with micropot, known). Still needed: the pin labels printed on it (is it `PDN`/`UART` or `RX`/`TX`?), any extra pins on top (DIAG/INDEX), the brand/version printed on it, and the sense resistor marking (R100/R110) | VREF formula, phase 2 UART wiring, DIAG availability |
 | Q12 | Add a 3rd sensor or a float switch as an independent overflow input? | No hardware AC cut-off exists, so an overflow spills inside the wall |
@@ -928,4 +929,6 @@ the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
 | 2026-12-18 | 0.16 | **Board changed to a 10 × 10 cm breadboard-style board** (the user's new board: 6 pairs of vertical bus lines, two of them in the middle, with 5-hole horizontal strips between them), cut to 90 × 52 mm (32 × 18 holes). `cad/stripboard.py` rewritten for it: the ESP32 and the TMC2209 each straddle a bus pair, power goes through 16 copper-side solder bridges, 4 insulated links on top, 4 insulated wires underneath, 1 drilled hole (was 25 cuts). The checker also proves no bus pair carries two nets, so the layout holds whether the pair's two lines are joined or not. The buck now runs from VM (D4 removed). GPIO6 is no longer tied to GND. Housing 111 × 35 × 61 mm (was 91 × 59), upper lid-screw pillars moved to z = 35 to clear J1's cable hole. Pin plan and firmware unchanged |
 | 2026-12-18 | 0.17 | **Board layout redone for the real geometry** (photo `docs/electronics/board.jpeg`): each half has a skipped hole between the outer pair and the first strip and between the last strip and the inner pair, and the two halves are **6.6 mm apart**, which is off the 2.54 mm grid. No part may span the halves. The two lines of a pair are separate tracks. Board cut through the outer gaps (both outer pairs removed) to **82.8 × 55.9 mm** (28 hole columns × 18 rows, plus 2 spare rows top and bottom for the mounting holes). Left centre pair split into GND (F) and +5V (G); VM is a strip row, not a bus line. 12 solder bridges (one a 17 mm tinned wire across the middle), 5 top links, 5 copper-side wires, 1 drilled hole. Mounting holes now listed in `stripboard.MOUNT_HOLES`. Housing **104 × 35 × 65 mm**; lid-screw pillars set per side to clear the terminals. Pin plan and firmware unchanged |
 | 2026-12-18 | 0.17 | **JP1, a 5 V jumper for the ESP32** (G18–H18): the only path from the board +5V to the SuperMini 5V pin (copper wire I18→E1 replaces E1→G1). Pull it to debug over USB with the motor energized; never run with it out and USB unplugged |
+| 2026-12-18 | 0.17 | **Buck module corrected**: 21 × 16.7 mm, top view IN on the left and OUT on the right (+ on top), IN+ level with OUT+, IN+ to OUT+ 7 steps, IN+ to IN− 5 steps, OUT+ to OUT− 6 steps (was modelled as 8 × 7 holes with OUT left). Turned 90° anticlockwise: + pins on column I (IN+ I10, OUT+ I17), IN− on GND line M, OUT− on GND line N; OUT+ bridged to line G at G17–H17. VM wire now L10→Y9, GND wire F5→N5 |
 | 2026-12-18 | 0.18 | **Firmware first run on a bare C3 SuperMini** (USB only): MCUboot boots and chain-loads the signed app; settings, portal, Wi-Fi, NTP, MQTT and HA discovery (61 entities) work against the house broker. Two C3-only fixes in the board config: Wi-Fi TX power 20 → 10 dBm (the SuperMini's portal AP was invisible at 20) and a larger socket budget (`ZVFS_POLL_MAX` 4 → 8, contexts 6 → 12), without which the portal's DHCP server and telnet never started. Open bug: `Restart 1` crashes during the NVS write in `save_now()`, and the watchdog recovers it (firmware/README.md, "Known bug") |
+| 2026-12-18 | 0.19 | **Sensor output decided (Q2, partly)**: bench test on the bare C3 (sensor at 5 V, 10 k series, 20 k to GND, no pull-up, taped to a cup) reads high when dry and low when wet, cleanly both ways. Push-pull or PNP-NC, not NPN. The NPN pull-ups RPL and RPH (2.2 k) are removed from the board and the BOM; §5.3 and electronics.md §6 updated. Firmware unchanged (`GPIO_ACTIVE_LOW` is right) |

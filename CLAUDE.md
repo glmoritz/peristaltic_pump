@@ -23,7 +23,7 @@ behind the AC indoor unit.
   done**: local control, simulator, shell, and Wi-Fi portal, MQTT + HA
   discovery, Tasmota-style commands and night mode. It builds for the C3 and
   native_sim; M2 is tested on native_sim against Mosquitto and HA. **M2.2 adds
-  MCUboot + OTA**, tested the same way. Design doc v0.18.
+  MCUboot + OTA**, tested the same way. Design doc v0.19.
   - CAD (`cad/`): pump head, reservoir, and the electronics housing on the
     pump's back wall.
   - Electronics: `docs/electronics.md`. Since 2026-12-18 the board is a
@@ -88,8 +88,12 @@ behind the AC indoor unit.
     the bench.
 - If the motor is too weak, **the user will buy a NEMA 17**. Keep the mount,
   the base pocket (42.3 mm) and the hub insert swappable.
-- **The CAD is unblocked.** Nice to have: coil resistance (Q1), sensor variant
-  (Q2), driver pin labels (Q11).
+- **The CAD is unblocked.** Nice to have: coil resistance (Q1), the rest of
+  Q2 (supply range, model, wire colours), driver pin labels (Q11).
+- **Sensor output measured (Q2, 2026-12-18)**: high = dry, low = wet at a
+  5 V supply (PNP-NC or push-pull, not NPN). Interface: 10k series, 20k to
+  GND, 100 nF, **no pull-up** (RPL/RPH removed). Firmware `GPIO_ACTIVE_LOW`
+  is correct.
 - **The wall stays closed for now** (Q10 deferred). The envelope baseline is
   the Masterflow **square reservoir**, about 87 × ~78 × 42 mm (48.5 mm with
   the spigot); see design.md §4.6. The pump head is a separate block joined
@@ -157,11 +161,14 @@ behind the AC indoor unit.
   2. The user cuts and solders the board (docs/electronics.md §1, §4).
      Still [TBC]: lines F and G must not beep together, the SuperMini row
      spacing (15.24 assumed)
-     and USB offset, and the buck's max input voltage. Confirmed on 2026-12-01:
-     SuperMini 5V row on the right (USB up), TMC2209 "V985" EN top-left, buck
-     8 × 7 holes with OUT left / IN right, + on top.
+     and USB offset, the buck's max input voltage. Confirmed on
+     2026-12-01: SuperMini 5V row on the right (USB up), TMC2209 "V985" EN
+     top-left. Buck (from the user, 2026-12-18): 21 × 16.7 mm, top view IN
+     left, OUT right, + on top, IN+ level with OUT+; steps IN+→OUT+ 7,
+     IN+→IN− 5, OUT+→OUT− 6. The user counts "N holes apart" as N empty
+     holes between; "OUT± 6 holes" was taken as 6 steps (7 can't fit 16.7 mm).
   3. Firmware M3: TMC2209 UART (current, StallGuard, DRV_STATUS → HA).
-  4. On the bench: sensor polarity (Q2), rotor direction, V_rev calibration
+  4. On the bench: rotor direction, V_rev calibration
      (firmware/README.md).
 
 ## Decisions already made by the user (don't re-ask)

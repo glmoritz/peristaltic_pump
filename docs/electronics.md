@@ -12,7 +12,7 @@ Companion to [design.md](design.md) §5 (electronics concept) and §6
                                    C1 100 µF at VM                 └─ J3 sensors (5 V)
  U1 3V3 ──► U3 VDD, EN pull-up     U1 IO7 STEP · IO21 EN · IO5 TX ─1k─┬─ PDN_UART
  TMC DIR strapped to GND                                  IO10 RX ────┘
- J3 L / H ─► 10k/20k divider (+2.2k pull-up for NPN) ─► U1 IO0 / IO1
+ J3 L / H ─► 10k/20k divider + 100 nF ─► U1 IO0 / IO1
 ```
 
 - **Board**: a **10 × 10 cm breadboard-style prototype board**
@@ -92,7 +92,7 @@ side:
 | Line | Net | What it feeds |
 |------|-----|---------------|
 | F (under the ESP32) | GND | ESP GND, sensor network, J3 GND |
-| G (under the ESP32) | +5V | buck OUT+, JP1 (→ ESP 5V pin), sensor pull-ups, J3 5V |
+| G (under the ESP32) | +5V | buck OUT+, JP1 (→ ESP 5V pin), J3 5V |
 | M, N, O, P (middle) | GND | buck GND, carries GND across the 6.6 mm gap |
 | V, W (under the TMC2209) | GND | TMC GND, DIR, C1 −, J1 −, D2 |
 
@@ -164,11 +164,19 @@ The full list of the cut, the bridges, the wires and the part holes is in
     GND, 2B, 2A, 1A, 1B, VDD, GND down the right;
   - **Q11**: check with a multimeter that the PDN pin (S6) is the
     PDN_UART line. This only matters for phase 2.
-- **Buck module**: 8 × 7 holes, OUT −/+ on the left (bottom/top), IN −/+ on
-  the right (confirmed 2026-12-01). On this board it is **turned 90°
-  anticlockwise**, so the + pins are on the left (OUT+ H10, IN+ H17) and the
-  − pins on the right (OUT− M10, IN− M17). Its pins are 6 holes apart
-  across H–L, the gap and M: check that they line up with the board.
+- **Buck module**: 21 × 16.7 mm. Top view, long side horizontal: IN on
+  the left (IN+ top, IN− bottom), OUT on the right (OUT+ top, OUT−
+  bottom), IN+ level with OUT+. Pin steps of 2.54 mm (from the user's
+  description on 2026-12-18):
+  - IN+ to OUT+: 7 steps (6 empty holes between), 17.78 mm;
+  - IN+ to IN−: 5 steps (4 empty holes between), 12.7 mm;
+  - OUT+ to OUT−: 6 steps, 15.24 mm.
+
+  On this board it is **turned 90° anticlockwise**: the + pins are on
+  column I (IN+ I10, OUT+ I17), IN− on the GND line M (M10) and OUT− on
+  the GND line N (N17). Across the board the pins span I–L, the skipped
+  hole and M/N: hold the module over the board and check that they line
+  up.
   - **Check its maximum input voltage:** it must be ≥ 25 V for a 19 V
     supply. Read the regulator IC marking.
 - **Screw terminals**: if a pin doesn't fit the 1 mm holes, open the hole
@@ -189,9 +197,8 @@ the bench.
    - these are hidden once the module is in, so check their values first.
 4. **Sensor network**:
    - lying flat: RSL (C8–C11);
-   - standing: RBL (B8/B9), RBH (A7/A9), RSH (D12/D13), then RPL (E11/G11)
-     and RPH (E13/G13) **only for NPN sensors**. The RP leads hop over line
-     F: keep them clear of its pads;
+   - standing: RBL (B8/B9), RBH (A7/A9), RSH (D12/D13).
+   - no pull-ups: the sensors drive their output both ways (§6);
    - then CL (D9–D11) and CH (C13–C15).
 5. **Power parts**:
    - **D1** lying along column Z, A on Z13, band (K) on Z9 (the VM row);
@@ -205,7 +212,7 @@ the bench.
    - Plug the modules in while soldering, so the headers end up straight
      and at the right spacing.
    - Then pull the modules out again.
-7. **Buck module** on pin headers (H10, M10, H17, M17), turned 90° as
+7. **Buck module** on pin headers (I10, M10, I17, N17), turned 90° as
    above, then **JP1**: a 2-pin male header at G18–H18, with its jumper cap.
 8. **Screw terminals** J3, J1, J2, wire entries facing the board edge.
 9. **Insulated links on the component side** (5, solid-core insulated
@@ -219,9 +226,9 @@ the bench.
     Solder each end onto the named pad from the copper side. They cross
     other pads, so keep the insulation on all the way:
     - I18→E1 (JP1 → ESP 5V pin);
-    - F9→M9 (GND, line F → middle);
+    - F5→N5 (GND, line F → middle);
     - B3→Z3 (3V3 → TMC VDD);
-    - L17→Y9 (VM → buck IN+);
+    - L10→Y9 (VM → buck IN+);
     - C7→E12 (IO1 → sensor H network).
 
     Lay them flat and away from the mounting holes.
@@ -235,10 +242,10 @@ the bench.
 | Net | Where | Notes |
 |-----|-------|-------|
 | J1+ → F1 → D1 | AB15 → Y15/Y13 → Z13 | F1 = PTC resettable fuse, 1.1 A hold, ≥ 30 V (MF-R110) |
-| VM (≈ 18.7 V) | strip row 9 on the right: D1 K (Z9), TMC VM (X9), C1 + (AB9); wire Y9→L17 to buck IN+ | D1 = reverse-polarity protection (Schottky, 0.3 V) for the motor and the buck |
+| VM (≈ 18.7 V) | strip row 9 on the right: D1 K (Z9), TMC VM (X9), C1 + (AB9); wire Y9→L10 to buck IN+ (I10) | D1 = reverse-polarity protection (Schottky, 0.3 V) for the motor and the buck |
 | TVS | D2 from the F1/D1 node (X13) to the GND line (W13) | a reversed PSU drives D2 forward and trips F1 |
-| GND | lines F, M–P, V–W; wire F9→M9 joins line F to the middle; M2–Q2 bridges the middle to TMC DIR | the buck's IN− and OUT− are one net inside the module too |
-| +5V | buck OUT+ (H10) → G10 bridge → line G → **JP1** (G18–H18) → copper wire I18→E1 → ESP 5V (D1) | **set the buck to 5.0 V before fitting anything**. JP1 out = ESP32 off the board's 5 V |
+| GND | lines F, M–P, V–W; wire F5→N5 joins line F to the middle; M2–Q2 bridges the middle to TMC DIR | the buck's IN− and OUT− are one net inside the module too |
+| +5V | buck OUT+ (I17) → G17–H17 bridge → line G → **JP1** (G18–H18) → copper wire I18→E1 → ESP 5V (D1) | **set the buck to 5.0 V before fitting anything**. JP1 out = ESP32 off the board's 5 V |
 | 3V3 | ESP 3V3 (row 3, left strip) → copper wire → TMC VDD; R2 | |
 | STEP | IO7 (J3) → link L3→Q3 → TMC STEP (S3) | |
 | DIR | TMC DIR (S2) → bridge M2–Q2 → GND | fixed direction. The firmware's `dir-gpios` points at unwired IO20 |
@@ -259,27 +266,27 @@ Unused on purpose:
 
 ## 6. Sensor input network
 
-The same parts suit every sensor output type. Only the pull-up changes
-(design.md Q2 is still open):
+**The sensor variant is decided** (design.md Q2, bench test on the bare C3
+on 2026-12-18): the output **drives high when dry and low when wet**, at a
+5 V supply. It is push-pull or PNP-NC, not NPN open collector (the 20k
+would have held an open collector low). So the network has **no pull-up**:
 
 ```
  J3 OUT ──┬── Rs 10k ──┬────► IO0 / IO1
           │            └── Rb 20k ── GND
-          ├── C 100 nF ── GND
-          └── Rpu 2.2k ── +5V      (NPN sensors only)
+          └── C 100 nF ── GND
 ```
 
-| Sensor output | Rpu | GPIO high level |
-|---------------|-----|-----------------|
-| **NPN / open collector** (wet = low) | **fit** | 5 V × 20k / 32.2k ≈ 3.1 V |
-| **Push-pull "V" output, 5 V** | omit | 5 V × 20k / 30k ≈ 3.3 V |
-| **PNP** (switches to 5 V) | omit | ≈ 3.3 V. Rb pulls the input low when the output is off |
-
-- Rs + Rb also protect the ESP32: it is not 5 V tolerant.
-- C forms a filter of about 0.2–3 ms with the source resistance, depending
-  on the sensor type. Both go to GND.
+- High (dry) level at the GPIO: 5 V × 20k / 30k ≈ 3.3 V. Rs + Rb also
+  protect the ESP32: it is not 5 V tolerant.
+- If the output were ever left floating, Rb pulls the input low (= wet),
+  which errs on the side of pumping.
+- C forms a filter of about 1 ms with Rs. Both C and Rb go to GND.
 - Add a ~2 s software debounce against ripples on the water surface
-  (design.md §5.3). The overlay's `GPIO_ACTIVE_LOW` assumes an NPN sensor.
+  (design.md §5.3). The overlay's `GPIO_ACTIVE_LOW` (low = wet) matches the
+  test.
+- Still open: the sensor's wire colours against the drawing (red / yellow /
+  black), the model number and the supply range (Q2).
 
 ## 7. Housing
 
@@ -318,7 +325,7 @@ The same parts suit every sensor output type. Only the pull-up changes
 | Ref | Part | Qty | Notes |
 |-----|------|-----|-------|
 | U1 | ESP32-C3 SuperMini | 1 | on 2× 8-pin female headers |
-| U2 | Buck module on hand ("CR4030L"), 8 × 7 holes | 1 | input must take ≥ 25 V (check the IC). Set to 5.0 V |
+| U2 | Buck module on hand, 21 × 16.7 mm (IN to OUT 7 steps, IN± 5, OUT± 6) | 1 | input must take ≥ 25 V (check the IC). Set to 5.0 V |
 | U3 | TMC2209 StepStick module + heatsink | 1 | on 2× 8-pin female headers |
 | F1 | PTC fuse 1.1 A hold, 30 V, radial (MF-R110) | 1 | |
 | D1 | 1N5819 Schottky 1 A 40 V | 1 | load < 0.5 A (motor + buck). A 1N5822's 1.3 mm leads don't fit 1 mm holes |
@@ -328,7 +335,6 @@ The same parts suit every sensor output type. Only the pull-up changes
 | R2 | 10 k | 1 | EN pull-up |
 | RSL, RSH | 10 k | 2 | sensor series |
 | RBL, RBH | 20 k (or 22 k) | 2 | sensor divider |
-| RPL, RPH | 2.2 k | 2 | **NPN sensors only** |
 | CL, CH | 100 nF ceramic, 5.08 mm | 2 | stand vertically between two rows |
 | J1 | screw terminal 2-pole 5.08 mm (KF301) | 1 | PSU |
 | J2 | screw terminal 4-pole 5.08 mm (or 2 × 2-pole) | 1 | motor |
@@ -347,12 +353,12 @@ The same parts suit every sensor output type. Only the pull-up changes
    - D1 blocks if the wires are swapped (no voltage on VM). D2 conducts
      and F1 warms up and trips, which is expected;
    - VM (C1 +, AB9) should be about 18.7 V.
-2. **Set the buck to 5.0 V** with its trimpot, measured at H10 (OUT+).
+2. **Set the buck to 5.0 V** with its trimpot, measured at I17 (OUT+).
    The buck is powered as soon as VM is, so do this first.
    - Brand-new modules can come set to anything up to the input voltage,
      which would kill the ESP32.
    - With JP1 fitted, check 5 V at D1 (the ESP 5V pin) too: that proves the
-     bridge G10–H10, JP1 and the copper wire I18→E1. With JP1 pulled, D1
+     bridge G17–H17, JP1 and the copper wire I18→E1. With JP1 pulled, D1
      must read 0 V.
 3. Fit the ESP32. With JP1 fitted, the 19 V supply powers it through the
    5 V pin.
@@ -373,5 +379,5 @@ The same parts suit every sensor output type. Only the pull-up changes
    - If the rotor turns the wrong way, swap the two wires of one coil (for
      example the 1A/1B poles).
 6. Sensors: wire J3. Check IO0/IO1 with a finger or a glass of water
-   against the wall.
+   against the wall: about 3.3 V when dry, about 0 V when wet.
 7. Close the lid. Keep the cables low, with drip loops.
