@@ -23,7 +23,7 @@ behind the AC indoor unit.
   done**: local control, simulator, shell, and Wi-Fi portal, MQTT + HA
   discovery, Tasmota-style commands and night mode. It builds for the C3 and
   native_sim; M2 is tested on native_sim against Mosquitto and HA. **M2.2 adds
-  MCUboot + OTA**, tested the same way. Design doc v0.17.
+  MCUboot + OTA**, tested the same way. Design doc v0.18.
   - CAD (`cad/`): pump head, reservoir, and the electronics housing on the
     pump's back wall.
   - Electronics: `docs/electronics.md`. Since 2026-12-18 the board is a
@@ -133,9 +133,15 @@ behind the AC indoor unit.
       (login needed). The IoT Wi-Fi, 192.168.100.0/24, has no internet: NTP is
       its gateway, 192.168.100.1. The HA container on pccasa is **not** the
       real one. `scripts/release.env` (not in git) holds these values.
-    - MCUboot has not run on the real C3. Bench checks are listed in the README.
-  - M3 (TMC2209 UART) is next. Wi-Fi, the portal and the watchdog have not
-    run on the real C3 yet.
+    - MCUboot boots on the real C3 (2026-12-18); an update end to end is still
+      untested. Bench checks are listed in the README.
+  - First run on a bare C3 (2026-12-18): portal, Wi-Fi, NTP, MQTT and HA
+    discovery work. The C3 needs TX power 10 dBm and `ZVFS_POLL_MAX=8` (board
+    conf); native_sim cannot show either. **Open bug: `Restart 1` crashes in
+    a flash write** (firmware/README.md "Known bug"); the watchdog recovers.
+    The bench unit is on the `tutu` Wi-Fi for now; production goes to
+    `tutu_iotezia`. Its flash holds fake q̂ and counters from floating level
+    inputs. M3 (TMC2209 UART) is next.
   - Testing MQTT on pcut (containers removed after the test, easy to recreate):
     - put the dev image (with `sleep infinity`), `eclipse-mosquitto:2` (named
       `pumpmqtt`, run with `-c /mosquitto-no-auth.conf`) and

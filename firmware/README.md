@@ -467,6 +467,69 @@ reachable broker: `cmnd MqttHost <broker>`. How M2 was tested on pcut:
 - **V_rev**: `Calibrate 20` (HA button) into a measuring cup, then
   `CalibrateMl <mL>` (HA number *Calibration volume*).
 - **Current**: set the TMC2209 VREF pot first (electronics.md §7).
-- **Not yet run on the C3**: Wi-Fi, the portal and the hardware watchdog are
-  built but untested on the chip. So are MCUboot and the updates
-  ("Tested, and not" above). The DRAM use is 85 % with Wi-Fi and updates.
+- **Reset what the bare-board test learned**: the first run (below) had the
+  level inputs floating, so q̂, the pumped total and the hose counter in flash
+  are fiction. Erase the settings or reflash with the storage partition wiped
+  before the pump goes into service.
+- **Still untested on the C3**: the hardware watchdog as a deliberate test, an
+  update end to end ("Tested, and not" above), and everything with the TMC2209
+  and the sensors attached. The DRAM use was 85 % with Wi-Fi and updates,
+  before the socket budget below was raised; not re-measured.
+
+### First run on a bare C3 SuperMini (2026-12-18)
+
+USB only, nothing attached. Flashed with `zephyr-project.sh build` / `flash`.
+
+- **Worked**: MCUboot boots and chain-loads slot0 (image confirmed); NVS
+  settings; the control loop (it ran on the floating level inputs); the
+  portal; Wi-Fi STA on the house network; NTP; MQTT to the house broker; HA
+  discovery (61 entities) with `LWT Online`, `stat` and `tele` on the broker.
+- **Fixed in `boards/esp32c3_supermini.conf`**:
+  - `CONFIG_ESP32_PHY_MAX_TX_POWER=10`. At the default 20 dBm the portal AP
+    was invisible to a phone: a known SuperMini weakness (chip antenna, small
+    LDO). If the signal is weak in the wall, this is the first knob.
+  - `CONFIG_ZVFS_POLL_MAX=8`, `NET_MAX_CONTEXTS=12`, `NET_MAX_CONN=14`. With
+    the default poll array of 4, Zephyr's socket-service thread refuses to
+    start: the portal's DHCP server never answers (phones stay at "obtaining
+    IP address") and telnet fails at boot with `Failed to register socket
+    service, -5`. Zephyr's own error says so, but `NET_LOG` is off in this
+    build. native_sim offloads sockets and cannot show it.
+- **Open: `Restart 1` crashes** (see below).
+
+### Known bug: `Restart 1` crashes instead of rebooting
+
+Seen twice on the C3 (serial shell, `cmnd Restart 1`), not on native_sim:
+
+```
+<err> os:  mcause: 2, Illegal instruction
+<err> os:   mtval: 0      mepc: 00000000      ra: 4038bc3a
+<err> os: >>> ZEPHYR FATAL ERROR 0: CPU exception on CPU 0
+<err> os: Current thread: 0x3fcc1210 (logging)
+<err> os: Halting system
+rst:0x7 (TG0WDT_SYS_RST) ... PRO CPU has been reset by WDT.
+```
+
+- About 1 s after the command, the **logging thread** jumps to address 0.
+  The return address resolves (`addr2line` on that build's `zephyr.elf`) to
+  `spi_flash_chip_generic_write()` in hal_espressif
+  (`components/spi_flash/spi_flash_chip_generic.c:347`). So the crash
+  happens **during a flash write**, not in `sys_reboot()`.
+  `restart_handler()` in `src/persist.c` starts with `save_now()`, which
+  writes q̂ and the counters to NVS from the `store` work queue.
+- Leading hypothesis, unverified: while the flash is being written, the C3's
+  cache is off, and another thread, here `logging`, runs code or reads data
+  that lives in flash. The crash register dump also reads like a context that
+  is half valid.
+- Against it: the `SSId` and `Password` commands just before each crash wrote
+  NVS from the shell thread without trouble.
+- If the hypothesis is right, **any `Save`, and the periodic save, can hit
+  it**, not only `Restart`. That makes it a pump bug, not a reboot cosmetic.
+- The device still comes back, through the timer-group watchdog after
+  `Halting system`. The settings written by the earlier commands survived. The
+  reset reason is a WDT reset, not a software reset, so the `Restart` reboot
+  counts as a crash in anything that tallies them.
+- It also affects every path through `app_restart()`, such as `WifiConfig 2`,
+  and likely the reboot after an update. Untested.
+- **To do**: reproduce with `cmnd Save` (flash write without the reboot),
+  then with logging deferred or disabled around the write, and check which
+  of the app's code and rodata the log path touches with the cache off.
