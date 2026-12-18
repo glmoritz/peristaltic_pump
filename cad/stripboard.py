@@ -1,40 +1,67 @@
 #!/usr/bin/env python3
 """Board layout of the pump electronics: data, design-rule check, drawings.
 
-Board: a 10 x 10 cm breadboard-style prototype board, cut down to 90 x 52 mm
-(32 columns x 18 rows of holes). Each row across the board is
+Board: a 10 x 10 cm breadboard-style prototype board (docs/electronics/board.jpeg).
+Each half of a row across it reads
 
-    ||  =====  ||  =====  ||||  =====  ||  =====  ||
-    0 1 2...6  7 8 9..13 14..17 18..22 23 24 25..29 30 31
+    ||  .  =====  ||  =====  .  ||        (6.6 mm)        ||  .  =====  ||  =====  .  ||
+  outer gap strip centre strip gap inner                inner gap strip centre strip gap outer
 
-where "||" is a pair of bus lines (each line one long vertical strip, running
-the full height) and "=====" is a 5-hole horizontal strip, one per row. The
-middle has two pairs. As installed the bus lines are vertical, so a module
-whose pin rows are vertical (ESP32 USB-C down, TMC2209) puts every pin on a
-strip of its own, as on a solderless breadboard.
+"||" is a pair of bus lines: two SEPARATE vertical tracks, each running the full
+height. "=====" is a 5-hole horizontal strip, one per row. "." is a skipped hole
+(5.08 mm between its neighbours). The two halves are 6.6 mm apart (hole to hole),
+which is not a multiple of 2.54 mm: no part may have pins on both sides of it.
 
-Hole (c, r): column c = 0..31 from the left, row r = 0..17 from the bottom
-edge, seen from the COMPONENT side as installed.
+The board is cut through the two outer gaps (both outer pairs go) and to 18 rows,
+leaving 28 hole columns:
+
+    index  0-4   5 6   7-11   12 13 | 14 15   16-20   21 22   23-27
+           strip pair  strip   pair | pair    strip   pair    strip
+           (gap)            (gap)  6.6 mm  (gap)
+
+Hole (c, r): column index c = 0..27 from the left, row r = 0..17 from the bottom
+edge, seen from the COMPONENT side as installed. X(c) is the column position in
+2.54 mm units (index 0 at 0), which jumps at the gaps. Bodies are given in X units.
 
 The layout is plain data (PARTS, CUTS, BRIDGES, LINKS). check() rebuilds the
 connectivity and compares it with NETS: every net must be one piece, no two
-nets may touch, every unused module pin must sit on a strip of its own, no
-hole may hold two leads, and the two lines of a bus pair never carry two
-different nets (so the layout is right whether or not a pair is joined).
+nets may touch, every unused module pin must sit on a strip of its own, and no
+hole may hold two leads. It also lists the bus pairs whose two lines carry
+different nets: those lines must not beep together (check before soldering).
 Run it after any change:  python3 cad/stripboard.py
 """
 import os
 import sys
 
-COLS, ROWS = 32, 18
 PITCH = 2.54
-BOARD_W, BOARD_H = 90.0, 52.0
-OFF_U = (BOARD_W - (COLS - 1) * PITCH) / 2
-OFF_V = (BOARD_H - (ROWS - 1) * PITCH) / 2
-
-BUS_PAIRS = [(0, 1), (7, 8), (14, 15), (16, 17), (23, 24), (30, 31)]
+MID_GAP = 6.6                   # measured, hole to hole between the two halves
+STRIP_GROUPS = [(0, 4), (7, 11), (16, 20), (23, 27)]
+BUS_PAIRS = [(5, 6), (12, 13), (14, 15), (21, 22)]
 BUS = {c for p in BUS_PAIRS for c in p}
-STRIP_GROUPS = [(2, 6), (9, 13), (18, 22), (25, 29)]
+COLS, ROWS = 28, 18
+
+
+def X(c):
+    """Column position in 2.54 mm units, index 0 at 0 (gaps included)."""
+    if c <= 4:
+        return c
+    if c <= 11:
+        return c                                   # no gap between strip, centre pair, strip
+    if c <= 13:
+        return c + 1                               # skipped hole before the inner pair
+    return 13 + 1 + MID_GAP / PITCH + (c - 13 - 1) + (1 if c >= 16 else 0)
+
+
+MARGIN_X = 1.0                  # cut through the middle of each outer gap: 2.54 mm to the holes
+MARGIN_Y = 2.5 * PITCH          # mm, below row 0 / above row 17: the cut runs between two rows of
+                                # holes, and the mounting holes sit on the unused strips there
+BOARD_W = round((X(COLS - 1) + 2 * MARGIN_X) * PITCH, 2)
+BOARD_H = round((ROWS - 1) * PITCH + 2 * MARGIN_Y, 2)
+OFF_U = MARGIN_X * PITCH
+OFF_V = MARGIN_Y
+# M2 mounting holes, drilled after cutting, (u, v) in board mm. Below row 0 / above
+# row 17, on spare strip rows that carry no net; the bottom-right one sits left of J2.
+MOUNT_HOLES = [(2.5, 2.5), (73.5, 2.5), (2.5, BOARD_H - 2.5), (BOARD_W - 2.5, BOARD_H - 2.5)]
 
 
 def strip_of(c):
@@ -45,9 +72,9 @@ def strip_of(c):
 
 
 # --------------------------------------------------------------------------
-# Parts. pins: {name: (c, r)}. body: (c0, r0, c1, r1) footprint in hole units
-# (may be fractional), h: height above the board in mm. "socket": a module on
-# female headers; low parts (h <= LOW_MAX) may sit under it. "stand": a part
+# Parts. pins: {name: (c, r)}. body: (x0, r0, x1, r1) footprint in X units and
+# rows (may be fractional), h: height above the board in mm. "socket": a module
+# on female headers; low parts (h <= LOW_MAX) may sit under it. "stand": a part
 # standing on end (drawn as a circle).
 # --------------------------------------------------------------------------
 LOW_MAX = 3.0
@@ -66,100 +93,107 @@ def two(c0, r0, c1, r1, a="1", b="2"):
     return {a: (c0, r0), b: (c1, r1)}
 
 
+def around(c, r, d=0.4):
+    """Body of a part standing on end over hole (c, r)."""
+    return (X(c) - d, r - d, X(c) + d, r + d)
+
+
 PARTS = {
     # modules ---------------------------------------------------------------
     "U1": dict(desc="ESP32-C3 SuperMini, USB-C down, chip side up", kind="module", socket=True,
-               pins={**column(5, 0, ESP_L), **column(11, 0, ESP_R)},
-               body=(4.45, -1.2, 11.55, 7.75), h=12.0),
+               pins={**column(3, 0, ESP_L), **column(9, 0, ESP_R)},
+               body=(X(3) - 0.55, -1.2, X(9) + 0.55, 7.75), h=12.0),
     "U3": dict(desc="TMC2209 StepStick, EN/VM at the top", kind="module", socket=True,
-               pins={**column(20, 1, TMC_LOG), **column(25, 1, TMC_PWR)},
-               body=(19.5, 0.5, 25.5, 8.5), h=20.0),
+               pins={**column(18, 1, TMC_LOG), **column(23, 1, TMC_PWR)},
+               body=(X(18) - 0.5, 0.5, X(23) + 0.5, 8.5), h=20.0),
     "U2": dict(desc="Buck module turned 90 deg: + pins left, IN on top", kind="module", socket=False,
-               pins={"OUT+": (9, 9), "OUT-": (15, 9), "IN+": (9, 16), "IN-": (15, 16)},
-               body=(8.5, 8.5, 15.5, 16.5), h=6.0),
+               pins={"OUT+": (7, 9), "OUT-": (12, 9), "IN+": (7, 16), "IN-": (12, 16)},
+               body=(X(7) - 0.5, 8.5, X(12) + 0.5, 16.5), h=6.0),
     # screw terminals, 5.08 mm, wires enter from the board edge --------------
     "J1": dict(desc="PSU 19 V in, 2-pole 5.08 mm", kind="term", face="right",
-               pins={"-": (29, 13), "+": (29, 15)}, body=(27.5, 12.0, 30.5, 16.0), h=10.0),
+               pins={"+": (27, 14), "-": (27, 16)}, body=(X(27) - 1.5, 13.0, X(27) + 1.5, 17.0), h=10.0),
     "J2": dict(desc="Motor, 4-pole 5.08 mm", kind="term", face="right",
-               pins={"2A": (29, 0), "1B": (29, 2), "1A": (29, 4), "2B": (29, 6)},
-               body=(27.5, -1.0, 30.5, 7.0), h=10.0),
+               pins={"2A": (27, 0), "1B": (27, 2), "1A": (27, 4), "2B": (27, 6)},
+               body=(X(27) - 1.5, -1.0, X(27) + 1.5, 7.0), h=10.0),
     "J3": dict(desc="Level sensors, 4-pole 5.08 mm", kind="term", face="left",
-               pins={"L": (2, 10), "H": (2, 12), "GND": (2, 14), "5V": (2, 16)},
-               body=(0.5, 9.0, 3.5, 17.0), h=10.0),
+               pins={"L": (0, 10), "H": (0, 12), "GND": (0, 14), "5V": (0, 16)},
+               body=(X(0) - 1.5, 9.0, X(0) + 1.5, 17.0), h=10.0),
     # power path ------------------------------------------------------------
-    "F1": dict(desc="PTC 1.1 A hold, radial 5.08", kind="ptc", pins=two(26, 15, 26, 17),
-               body=(25.4, 14.6, 26.6, 17.4), h=12.0),
-    "D1": dict(desc="1N5819 J1 -> VM, band (K) on the VM line", kind="diode",
-               pins=two(27, 17, 30, 17, "A", "K"), body=(27.7, 16.6, 29.3, 17.4), h=3.0),
+    "F1": dict(desc="PTC 1.1 A hold, radial 5.08", kind="ptc", pins=two(24, 14, 24, 12),
+               body=(X(24) - 0.6, 11.6, X(24) + 0.6, 14.4), h=12.0),
+    "D1": dict(desc="1N5819 J1 -> VM, lying along column Z, band (K) down on the VM row", kind="diode",
+               pins=two(25, 12, 25, 8, "A", "K"), body=(X(25) - 0.4, 9.0, X(25) + 0.4, 11.0), h=3.0),
     "D2": dict(desc="P6KE24A TVS, standing, body on the GND line, band (K) to VPROT", kind="diode",
-               stand=True, pins=two(24, 17, 25, 17, "A", "K"), body=(23.3, 16.3, 24.7, 17.7), h=9.0),
-    "C1": dict(desc="100 uF 35 V low-ESR, 6.3 mm, 2.5 mm pitch, + on the VM line", kind="ecap",
-               pins=two(30, 10, 29, 10, "+", "-"), body=(28.26, 8.76, 30.74, 11.24), h=12.0),
+               stand=True, pins=two(22, 12, 23, 12, "A", "K"), body=around(22, 12, 0.7), h=9.0),
+    "C1": dict(desc="100 uF 35 V low-ESR, 6.3 mm, 2.5 mm pitch, + on the VM row", kind="ecap",
+               pins=two(27, 8, 27, 9, "+", "-"), body=(X(27) - 1.24, 7.26, X(27) + 1.24, 9.74), h=12.0),
     # TMC interface (under the ESP32) ---------------------------------------
-    "R1": dict(desc="1k, UART TX -> PDN_UART (under U1)", kind="res", pins=two(10, 0, 10, 5),
-               body=(9.6, 1.5, 10.4, 3.5), h=2.5),
-    "R2": dict(desc="10k, EN pull-up to 3V3, diagonal (under U1)", kind="res", pins=two(6, 2, 9, 7),
-               body=(6.8, 3.4, 8.2, 5.6), h=2.5),
+    "R1": dict(desc="1k, UART TX -> PDN_UART (under U1)", kind="res", pins=two(8, 0, 8, 5),
+               body=(X(8) - 0.4, 1.5, X(8) + 0.4, 3.5), h=2.5),
+    "R2": dict(desc="10k, EN pull-up to 3V3, diagonal (under U1)", kind="res", pins=two(4, 2, 7, 7),
+               body=(4.8, 3.4, 6.2, 5.6), h=2.5),
     # level sensors: RP only for NPN sensors --------------------------------
-    "RSL": dict(desc="10k, sensor L series", kind="res", pins=two(4, 10, 4, 7),
-                body=(3.6, 7.3, 4.4, 9.7), h=2.5),
-    "RSH": dict(desc="10k, sensor H series, standing", kind="res", stand=True, pins=two(5, 12, 5, 11),
-                body=(4.6, 10.6, 5.4, 11.4), h=9.0),
-    "RBL": dict(desc="20k, sensor L to GND, standing", kind="res", stand=True, pins=two(2, 7, 1, 7),
-                body=(1.6, 6.6, 2.4, 7.4), h=9.0),
-    "RBH": dict(desc="20k, sensor H to GND, standing", kind="res", stand=True, pins=two(2, 6, 1, 6),
-                body=(1.6, 5.6, 2.4, 6.4), h=9.0),
-    "CL": dict(desc="100 nF, sensor L filter to GND", kind="cap", pins=two(5, 10, 5, 8),
-               body=(4.55, 8.2, 5.45, 9.8), h=5.0),
-    "CH": dict(desc="100 nF, sensor H filter to GND", kind="cap", pins=two(4, 12, 4, 14),
-               body=(3.55, 12.2, 4.45, 13.8), h=5.0),
-    "RPL": dict(desc="2.2k, sensor L pull-up to 5 V (NPN only), standing", kind="res", stand=True,
-                pins=two(6, 10, 7, 10), body=(5.6, 9.6, 6.4, 10.4), h=9.0),
-    "RPH": dict(desc="2.2k, sensor H pull-up to 5 V (NPN only), standing", kind="res", stand=True,
-                pins=two(6, 12, 7, 12), body=(5.6, 11.6, 6.4, 12.4), h=9.0),
+    "RSL": dict(desc="10k, sensor L series", kind="res", pins=two(2, 10, 2, 7),
+                body=(X(2) - 0.4, 7.3, X(2) + 0.4, 9.7), h=2.5),
+    "RSH": dict(desc="10k, sensor H series, standing", kind="res", stand=True, pins=two(3, 12, 3, 11),
+                body=around(3, 11), h=9.0),
+    "RBL": dict(desc="20k, sensor L to GND, standing", kind="res", stand=True, pins=two(1, 7, 1, 8),
+                body=around(1, 7), h=9.0),
+    "RBH": dict(desc="20k, sensor H to GND, standing", kind="res", stand=True, pins=two(0, 6, 0, 8),
+                body=around(0, 6), h=9.0),
+    "CL": dict(desc="100 nF, sensor L filter to GND", kind="cap", pins=two(3, 10, 3, 8),
+               body=(X(3) - 0.45, 8.2, X(3) + 0.45, 9.8), h=5.0),
+    "CH": dict(desc="100 nF, sensor H filter to GND", kind="cap", pins=two(2, 12, 2, 14),
+               body=(X(2) - 0.45, 12.2, X(2) + 0.45, 13.8), h=5.0),
+    "RPL": dict(desc="2.2k, sensor L pull-up to 5 V (NPN only), standing, lead over the GND line",
+                kind="res", stand=True, pins=two(4, 10, 6, 10), body=around(4, 10), h=9.0),
+    "RPH": dict(desc="2.2k, sensor H pull-up to 5 V (NPN only), standing, lead over the GND line",
+                kind="res", stand=True, pins=two(4, 12, 6, 12), body=around(4, 12), h=9.0),
+    # 5 V jumper: pull the cap to run the ESP32 from USB alone (debugging with the motor live)
+    "JP1": dict(desc="2-pin header + jumper cap: +5V -> ESP 5V pin. Remove when USB is plugged in",
+                kind="hdr", pins=two(6, 17, 7, 17, "+5V", "ESP"),
+                body=(X(6) - 0.5, 16.5, X(7) + 0.5, 17.5), h=8.5),
     # optional panel push button on flying leads (mute alarm / hold 5 s: Wi-Fi portal)
-    "SW1": dict(desc="optional push button, 2 wires (IO4 / GND)", kind="pads", pins=two(4, 3, 4, 1),
-                body=(3.7, 0.7, 4.3, 3.3), h=0.0),
+    "SW1": dict(desc="optional push button, 2 wires (IO4 / GND)", kind="pads", pins=two(2, 3, 2, 1),
+                body=(X(2) - 0.3, 0.7, X(2) + 0.3, 3.3), h=0.0),
 }
 
 # Holes drilled out (the copper ring removed), as (c, r).
 CUTS = [
-    (28, 2),        # TMC VDD strip | J2 1B pole
+    (26, 2),        # TMC VDD strip | J2 1B pole
 ]
 
 # Solder bridges on the copper side: (a, b, why). a and b are in one row or one
-# column; every hole from a to b is joined (a lead offcut soldered across the
-# pads). Bridges hold no hole: a lead may sit in a bridged hole.
+# column; every hole from a to b is joined (a lead offcut or tinned wire soldered
+# across the pads). Bridges hold no hole: a lead may sit in a bridged hole.
 BRIDGES = [
-    ((6, 0), (7, 0), "ESP 5V -> +5V line"),
-    ((7, 3), (8, 3), "+5V line 7 <-> 8"),
-    ((8, 9), (9, 9), "buck OUT+ -> +5V line"),
-    ((2, 1), (1, 1), "ESP GND -> GND line"),
-    ((2, 8), (1, 8), "GND strip for CL"),
-    ((2, 14), (1, 14), "J3 GND"),
-    ((6, 16), (7, 16), "J3 5V"),
-    ((15, 1), (18, 1), "GND across the middle + TMC DIR"),
-    ((22, 1), (23, 1), "TMC DIR -> GND line"),
-    ((23, 4), (24, 4), "GND line 23 <-> 24"),
-    ((24, 1), (25, 1), "TMC GND"),
-    ((24, 7), (25, 7), "TMC GND2"),
-    ((29, 8), (30, 8), "TMC VM -> VM line"),
-    ((29, 3), (29, 2), "motor 1B -> J2"),
-    ((24, 10), (25, 10), "C1 - strip -> GND"),
-    ((24, 13), (25, 13), "J1 - -> GND"),
+    ((4, 1), (5, 1), "ESP GND -> GND line"),
+    ((4, 8), (5, 8), "GND row for RBL, RBH, CL"),
+    ((4, 14), (5, 14), "J3 GND -> GND line"),
+    ((6, 9), (7, 9), "buck OUT+ -> +5V line"),
+    ((12, 1), (16, 1), "GND across the middle + TMC DIR (tinned wire)"),
+    ((20, 1), (21, 1), "TMC DIR row -> GND line"),
+    ((21, 4), (22, 4), "GND lines V <-> W"),
+    ((22, 1), (23, 1), "TMC GND"),
+    ((22, 7), (23, 7), "TMC GND2"),
+    ((22, 9), (23, 9), "C1 - row -> GND"),
+    ((22, 16), (23, 16), "J1 - -> GND"),
+    ((27, 3), (27, 2), "motor 1B -> J2"),
 ]
 
 # Wire links: (from, to, side, why). side "top" = insulated wire on the
 # component side, "back" = insulated wire on the copper side.
 LINKS = [
-    ((13, 2), (18, 2), "top", "STEP: IO7 -> TMC STEP"),
-    ((13, 5), (18, 5), "top", "PDN_UART: IO10 -> TMC PDN"),
-    ((13, 7), (18, 8), "top", "EN: IO21 -> TMC EN"),
-    ((26, 5), (26, 0), "top", "motor 2A -> J2"),
-    ((3, 2), (27, 2), "back", "3V3: ESP -> TMC VDD"),
-    ((6, 8), (15, 8), "back", "GND: sensor side -> middle"),
-    ((13, 16), (30, 16), "back", "VM -> buck IN+"),
-    ((3, 6), (6, 11), "back", "IO1 -> sensor H network"),
+    ((11, 2), (16, 2), "top", "STEP: IO7 -> TMC STEP"),
+    ((11, 5), (16, 5), "top", "PDN_UART: IO10 -> TMC PDN"),
+    ((11, 7), (16, 8), "top", "EN: IO21 -> TMC EN"),
+    ((24, 5), (24, 0), "top", "motor 2A -> J2"),
+    ((4, 16), (6, 16), "top", "J3 5V -> +5V line"),
+    ((8, 17), (4, 0), "back", "JP1 -> ESP 5V pin"),
+    ((5, 8), (12, 8), "back", "GND: left line -> middle"),
+    ((1, 2), (25, 2), "back", "3V3: ESP -> TMC VDD"),
+    ((11, 16), (24, 8), "back", "VM -> buck IN+"),
+    ((2, 6), (4, 11), "back", "IO1 -> sensor H network"),
 ]
 
 NETS = {
@@ -168,7 +202,8 @@ NETS = {
     "VM":     ["D1.K", "U3.VM", "C1.+", "U2.IN+"],
     "J1+":    ["J1.+", "F1.1"],
     "VPROT":  ["F1.2", "D1.A", "D2.K"],
-    "+5V":    ["U2.OUT+", "U1.5V", "J3.5V", "RPL.2", "RPH.2"],
+    "+5V":    ["U2.OUT+", "JP1.+5V", "J3.5V", "RPL.2", "RPH.2"],
+    "5V_ESP": ["JP1.ESP", "U1.5V"],
     "3V3":    ["U1.3V3", "U3.VDD", "R2.1"],
     "STEP":   ["U1.IO7", "U3.STEP"],
     "EN":     ["U1.IO21", "U3.EN", "R2.2"],
@@ -307,11 +342,12 @@ def check(verbose=True):
         g = group_net.get(find(h))
         if g is not None and owner.get(n) != g:
             errs.append(f"pin {n} sits on net {g}")
-    # a bus pair never carries two nets: the layout stays right if the pair is joined
+    # bus pairs whose two lines carry different nets: the lines must be separate
+    split_pairs = []
     for a, b in BUS_PAIRS:
         na, nb = group_net.get(find((a, 0))), group_net.get(find((b, 0)))
         if na and nb and na != nb:
-            errs.append(f"bus pair {a}/{b} carries two nets: {na} and {nb}")
+            split_pairs.append(f"{col_name(a)} ({na}) / {col_name(b)} ({nb})")
     # bodies: no overlap except low parts under socketed modules
     names = list(PARTS)
     for i, a in enumerate(names):
@@ -324,20 +360,21 @@ def check(verbose=True):
                 if not under:
                     errs.append(f"bodies of {a} and {b} overlap")
 
-    def inside(p, h):
+    def inside(p, q):
         x0, y0, x1, y1 = PARTS[p]["body"]
-        return x0 < h[0] < x1 and y0 < h[1] < y1
+        return x0 < q[0] < x1 and y0 < q[1] < y1
 
     solid = [p for p, d in PARTS.items() if not d.get("socket")]
     for n, h in pins.items():
         for p in solid:
-            if not n.startswith(p + ".") and inside(p, h):
+            if not n.startswith(p + ".") and inside(p, (X(h[0]), h[1])):
                 errs.append(f"{n} at {h} is under the body of {p}")
     for a, b, side, why in LINKS:
         if side != "top":
             continue
-        steps = max(abs(b[0] - a[0]), abs(b[1] - a[1])) * 4
-        pts = [(a[0] + (b[0] - a[0]) * k / steps, a[1] + (b[1] - a[1]) * k / steps) for k in range(steps + 1)]
+        (ax_, ay), (bx_, by) = (X(a[0]), a[1]), (X(b[0]), b[1])
+        steps = int(max(abs(bx_ - ax_), abs(by - ay)) * 4) + 1
+        pts = [(ax_ + (bx_ - ax_) * k / steps, ay + (by - ay) * k / steps) for k in range(steps + 1)]
         for p in PARTS:
             if any(inside(p, q) for q in pts):
                 errs.append(f"top link '{why}' runs under {p}")
@@ -348,6 +385,8 @@ def check(verbose=True):
               f"{n_top} top links + {n_back} copper-side wires")
         for e in errs:
             print("  ERROR:", e)
+        for sp in split_pairs:
+            print("  note: bus pair", sp, "- its two lines must NOT beep together")
         print("  board check", "PASSED" if not errs else f"FAILED ({len(errs)})")
     return not errs
 
@@ -371,7 +410,7 @@ def housing_parts():
 def terminal_centre(p):
     """(u, v) of a terminal's pole row centre, board mm."""
     hs = list(PARTS[p]["pins"].values())
-    us = [OFF_U + c * PITCH for c, _ in hs]
+    us = [OFF_U + X(c) * PITCH for c, _ in hs]
     vs = [OFF_V + r * PITCH for _, r in hs]
     return sum(us) / len(us), (min(vs) + max(vs)) / 2
 
@@ -384,23 +423,28 @@ OUT = os.path.join(os.path.dirname(HERE), "docs", "electronics")
 
 
 def col_name(c):
-    """Spreadsheet-style column letters: A..Z, then AA..AF."""
+    """Spreadsheet-style column letters: A..Z, then AA, AB."""
     return chr(ord("A") + c) if c < 26 else "A" + chr(ord("A") + c - 26)
 
 
 def name(h):
-    """Builder's hole name: column A..AF from the left (component side), row 1..18 from the bottom."""
+    """Builder's hole name: column A..AB from the left (component side), row 1..18 from the bottom."""
     return f"{col_name(h[0])}{h[1] + 1}"
 
 
+def uvx(x, r):
+    """Board mm of a point given in X units and rows (component side)."""
+    return OFF_U + x * PITCH, OFF_V + r * PITCH
+
+
 def uv(c, r, mirror=False):
-    u = OFF_U + c * PITCH
+    u = OFF_U + X(c) * PITCH
     return (BOARD_W - u if mirror else u), OFF_V + r * PITCH
 
 
 STYLE = {"module": "#2b2b30", "term": "#3a8a3a", "res": "#d9c28f", "cap": "#e0a030", "ecap": "#203a80",
-         "diode": "#333333", "ptc": "#b8862b", "pads": "#ffffff"}
-BUS_NET = {1: "GND", 7: "+5V", 8: "+5V", 15: "GND", 16: "GND", 17: "GND", 23: "GND", 24: "GND", 30: "VM"}
+         "diode": "#333333", "ptc": "#b8862b", "pads": "#ffffff", "hdr": "#111111"}
+BUS_NET = {5: "GND", 6: "+5V", 12: "GND", 13: "GND", 14: "GND", 15: "GND", 21: "GND", 22: "GND"}
 NET_COLOURS = {"GND": "#3060c0", "+5V": "#d02020", "VM": "#a000a0"}
 
 
@@ -454,13 +498,14 @@ def draw(mirror):
         _, v = uv(0, r)
         ax.text(-1.6, v, str(r + 1), ha="center", va="center", fontsize=7.5, color="#444")
         ax.text(BOARD_W + 1.6, v, str(r + 1), ha="center", va="center", fontsize=7.5, color="#444")
-    for x, y in ((2.5, 2.5), (BOARD_W - 2.5, 2.5), (2.5, BOARD_H - 2.5), (BOARD_W - 2.5, BOARD_H - 2.5)):
+    for x, y in MOUNT_HOLES:
+        x = BOARD_W - x if mirror else x
         ax.add_patch(Circle((x, y), 1.0, fc="white", ec="#555", lw=1.2, zorder=3))
 
     if not mirror:
         for p, d in PARTS.items():
             x0, y0, x1, y1 = d["body"]
-            (u0, v0_), (u1, v1_) = uv(x0, y0), uv(x1, y1)
+            (u0, v0_), (u1, v1_) = uvx(x0, y0), uvx(x1, y1)
             k = d["kind"]
             fc = STYLE[k]
             hs = list(d["pins"].values())
@@ -486,7 +531,7 @@ def draw(mirror):
                 ax.add_patch(Rectangle((u1 - 0.7 if ku > (u0 + u1) / 2 else u0 + 0.1, v0_), 0.6, v1_ - v0_,
                                        fc="#dddddd", ec="none", zorder=7))
             lab_u, lab_v = (u0 + u1) / 2, (v0_ + v1_) / 2
-            if k in ("res", "cap", "diode", "ptc", "pads"):
+            if k in ("res", "cap", "diode", "ptc", "pads", "hdr"):
                 ax.text(lab_u + 1.1, lab_v + (0.9 if d.get("stand") else 0), p, fontsize=6.3, va="center",
                         ha="left", zorder=9, weight="bold", bbox=dict(fc="white", ec="none", alpha=0.75, pad=0.3))
             elif k == "ecap":
@@ -501,7 +546,7 @@ def draw(mirror):
             u, v = uv(*h)
             ax.add_patch(Circle((u, v), 0.55, fc="#d4af37", ec="k", lw=0.5, zorder=8))
             if d["kind"] in ("module", "term"):
-                inner = {"U1": 5, "U3": 20, "U2": 9}
+                inner = {"U1": 3, "U3": 18, "U2": 7}
                 if part in inner:
                     dx = 0.8 if h[0] == inner[part] else -0.8
                     if part == "U1" or part == "U3":
@@ -534,7 +579,7 @@ def draw(mirror):
             (ua, va), (ub, vb) = uv(*a), uv(*b)
             ax.plot([ua, ub], [va, vb], color="#10a050", lw=1.2, ls=":", zorder=10)
     if not mirror:
-        ax.annotate("USB-C ↓ bottom opening", xy=uv(8, -1.6), xytext=(30, -8.5), fontsize=10,
+        ax.annotate("USB-C ↓ bottom opening", xy=uv(6, -1.6), xytext=(30, -8.5), fontsize=10,
                     arrowprops=dict(arrowstyle="->"), ha="center")
         ax.text(-9, uv(0, 13)[1], "sensor\ncable →", fontsize=10, ha="center", va="center")
         ax.text(BOARD_W + 9, uv(0, 14)[1], "← PSU", fontsize=10, ha="center", va="center")
@@ -570,9 +615,10 @@ def tables():
         left = next((at[(cc, r)] for cc in range(c - 1, g0 - 1, -1) if (cc, r) in at), "—")
         right = next((at[(cc, r)] for cc in range(c + 1, g1 + 1) if (cc, r) in at), "—")
         out.append(f"| {k} | {name(h)} | {left} ↔ {right} |")
-    out += ["", "| # | Solder bridge (copper side) | Holes | Joins |", "|---|---|---|---|"]
+    out += ["", "| # | Solder bridge (copper side) | Holes | Length | Joins |", "|---|---|---|---|---|"]
     for k, (a, b, why) in enumerate(BRIDGES, 1):
-        out.append(f"| {k} | {name(a)}–{name(b)} | {len(run(a, b))} | {why} |")
+        ln = (abs(X(b[0]) - X(a[0])) + abs(b[1] - a[1])) * PITCH
+        out.append(f"| {k} | {name(a)}–{name(b)} | {len(run(a, b))} | {ln:.1f} mm | {why} |")
     out += ["", "| # | Wire | Side | From → to |", "|---|---|---|---|"]
     for k, (a, b, side, why) in enumerate(LINKS, 1):
         out.append(f"| {k} | {why} | {'component' if side == 'top' else 'copper'} | "

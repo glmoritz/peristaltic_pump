@@ -1,6 +1,6 @@
 # Quiet Condensate Peristaltic Pump — Design Document
 
-Status: **draft v0.16** (2026-12-18) — requirements, concept, CAD v1 (`cad/`), electronics ([electronics.md](electronics.md)) and assembly instructions ([assembly/](assembly/README.md)).
+Status: **draft v0.17** (2026-12-18) — requirements, concept, CAD v1 (`cad/`), electronics ([electronics.md](electronics.md)) and assembly instructions ([assembly/](assembly/README.md)).
 This file is the single source of truth for the project and will evolve until
 the working prototype. Values marked **[TBC]** are assumptions waiting for a
 measurement or confirmation; see [Open questions](#11-open-questions).
@@ -369,8 +369,8 @@ If the space is tight, the options are:
 > a **P6KE24A** TVS instead of the SMBJ22A, a **PTC 1.1 A** resettable fuse,
 > one **1N5819** Schottky for reverse polarity (it feeds VM, and the buck runs
 > from VM), and an R2 10 k pull-up on EN. The board is a **10 × 10 cm
-> breadboard-style board cut to 90 × 52 mm** (5-hole strips between vertical
-> bus lines), laid out hole by hole in `cad/stripboard.py`, with screw
+> breadboard-style board cut to 82.8 × 55.9 mm** (5-hole strips between vertical
+> bus lines, two halves 6.6 mm apart), laid out hole by hole in `cad/stripboard.py`, with screw
 > terminals for every cable.
 
 ### 5.1 Block diagram
@@ -851,11 +851,11 @@ the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
   2. Reservoir, **done (v1, 2026-11-25)**.
   3. Electronics enclosure, **done (v1, 2026-11-25)**.
 - **Electronics housing (v1, 2026-11-25)**: `cad/electronics.py`.
-  - A 111 × 35 × 61 mm box bolted to the pump head's **+y (back) wall** with
+  - A 104 × 35 × 65 mm box bolted to the pump head's **+y (back) wall** with
     2× M3 into heat-set inserts (added to `pump_base`). It overhangs the
-    86 mm pump head by 12.5 mm per side (it was 91 × 59 for the 5 × 7 cm
+    86 mm pump head by about 9 mm per side (it was 91 × 59 for the 5 × 7 cm
     stripboard).
-  - It holds the 90 × 52 mm board on 4 printed M2 studs.
+  - It holds the 82.8 × 55.9 mm board on 4 printed M2 studs.
   - Cable holes are in the bottom, USB-C is on the side, and the vents are in
     the front lid. There are no openings on top.
 - **Assembly instructions (LEGO style)**: `cad/instructions.py` renders every
@@ -864,8 +864,8 @@ the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
   **[assembly/assembly_instructions.pdf](assembly/assembly_instructions.pdf)**:
   a cover, a parts inventory and 18 steps.
 - **Board layout**: `cad/stripboard.py` holds the hole-by-hole layout,
-  checks its connectivity (nets, shorts, isolated pins, parts under bodies,
-  one net per bus pair),
+  checks its connectivity (nets, shorts, isolated pins, parts under bodies),
+  lists the bus pairs whose two lines carry different nets,
   and draws both sides plus the build tables in `docs/electronics/`. The
   housing's openings come from the same data.
 - **CAD assumptions to verify on the bench** (all are parameters in
@@ -926,3 +926,5 @@ the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
 | 2026-12-01 | 0.14 | **Stripboard layout**: the 5 × 7 cm board is a 24 × 18 stripboard (strips along 7 cm). Hole-accurate layout with a connectivity/design-rule check and drawings in `cad/stripboard.py` (replaces `pcb_layout.py`): 25 cuts, 3 short links on top, 3 insulated wires underneath. Screw terminals (5.08 mm) for PSU, motor and sensors, entering through the side walls; USB-C through the bottom wall. Pin plan re-derived from the strips (§5.2): STEP 7, EN 21, UART 5/10, DIR strapped low, button 4, no buzzer. Sensor network unified (10 k / 20 k divider + 2.2 k pull-up for NPN). Two 1N5819 instead of one 1N5822. Confirmed: SuperMini 5V row on the right (USB up), TMC2209 "V985" EN top-left, buck module 8 × 7 holes with OUT left / IN right, + on top |
 | 2026-12-16 | 0.15 | **Firmware M2.2**: MCUboot and over-the-air updates (announced over MQTT, downloaded over HTTP with Zephyr's `fota_http`), Home Assistant update entity, release script, own signing key. Tested on native_sim; MCUboot not yet run on the C3 |
 | 2026-12-18 | 0.16 | **Board changed to a 10 × 10 cm breadboard-style board** (the user's new board: 6 pairs of vertical bus lines, two of them in the middle, with 5-hole horizontal strips between them), cut to 90 × 52 mm (32 × 18 holes). `cad/stripboard.py` rewritten for it: the ESP32 and the TMC2209 each straddle a bus pair, power goes through 16 copper-side solder bridges, 4 insulated links on top, 4 insulated wires underneath, 1 drilled hole (was 25 cuts). The checker also proves no bus pair carries two nets, so the layout holds whether the pair's two lines are joined or not. The buck now runs from VM (D4 removed). GPIO6 is no longer tied to GND. Housing 111 × 35 × 61 mm (was 91 × 59), upper lid-screw pillars moved to z = 35 to clear J1's cable hole. Pin plan and firmware unchanged |
+| 2026-12-18 | 0.17 | **Board layout redone for the real geometry** (photo `docs/electronics/board.jpeg`): each half has a skipped hole between the outer pair and the first strip and between the last strip and the inner pair, and the two halves are **6.6 mm apart**, which is off the 2.54 mm grid. No part may span the halves. The two lines of a pair are separate tracks. Board cut through the outer gaps (both outer pairs removed) to **82.8 × 55.9 mm** (28 hole columns × 18 rows, plus 2 spare rows top and bottom for the mounting holes). Left centre pair split into GND (F) and +5V (G); VM is a strip row, not a bus line. 12 solder bridges (one a 17 mm tinned wire across the middle), 5 top links, 5 copper-side wires, 1 drilled hole. Mounting holes now listed in `stripboard.MOUNT_HOLES`. Housing **104 × 35 × 65 mm**; lid-screw pillars set per side to clear the terminals. Pin plan and firmware unchanged |
+| 2026-12-18 | 0.17 | **JP1, a 5 V jumper for the ESP32** (G18–H18): the only path from the board +5V to the SuperMini 5V pin (copper wire I18→E1 replaces E1→G1). Pull it to debug over USB with the motor energized; never run with it out and USB unplugged |

@@ -23,25 +23,32 @@ behind the AC indoor unit.
   done**: local control, simulator, shell, and Wi-Fi portal, MQTT + HA
   discovery, Tasmota-style commands and night mode. It builds for the C3 and
   native_sim; M2 is tested on native_sim against Mosquitto and HA. **M2.2 adds
-  MCUboot + OTA**, tested the same way. Design doc v0.16.
+  MCUboot + OTA**, tested the same way. Design doc v0.17.
   - CAD (`cad/`): pump head, reservoir, and the electronics housing on the
     pump's back wall.
   - Electronics: `docs/electronics.md`. Since 2026-12-18 the board is a
-    **10 × 10 cm breadboard-style board cut to 90 × 52 mm** (32 × 18 holes:
-    6 pairs of vertical bus lines, two of them in the middle, with 5-hole
-    horizontal strips between them). The user bought it to replace the
-    5 × 7 cm stripboard, because it is easier to solder.
+    **10 × 10 cm breadboard-style board cut to 82.8 × 55.9 mm**
+    (`docs/electronics/board.jpeg`). Each half: outer bus pair, skipped hole,
+    5-hole strip, centre pair, strip, skipped hole, inner pair. The halves are
+    **6.6 mm apart (off-grid)**, so no part spans them. The two lines of a pair
+    are separate tracks. Both outer pairs are cut off: 28 hole columns A–AB
+    × 18 rows. The user bought it to replace the 5 × 7 cm stripboard,
+    because it is easier to solder.
     - It is laid out hole by hole in `cad/stripboard.py` (name kept), which
       holds the data, a connectivity/DRC check and the drawings. Run
       `python3 cad/stripboard.py` after any change.
-    - 16 copper-side solder bridges, 4 insulated top links, 4 insulated
-      wires underneath, 1 drilled hole. The ESP32 and the TMC2209 each
-      straddle a bus pair.
-    - The checker enforces one net per bus pair, so the layout holds whether
-      a pair's two lines are joined or not (not yet measured).
+    - Columns have real positions (`X(c)`, the gaps included); bodies are
+      in X units. 12 copper-side solder bridges, 5 insulated top links,
+      5 insulated wires underneath, 1 drilled hole. The ESP32 and the TMC2209
+      each straddle their half's centre pair.
+    - **JP1** (G18–H18) is the ESP32's 5 V jumper: pull it to debug over
+      USB with the motor energized (USB and buck never meet).
+    - Pair F/G carries GND and +5V on its two lines: the builder must beep
+      them apart before soldering (the checker prints this note).
     - All cables go to 5.08 mm screw terminals through the side walls; USB-C
-      exits the bottom. Housing 111 × 35 × 61 mm, which overhangs the 86 mm
-      pump head.
+      exits the bottom. Housing 104 × 35 × 65 mm, which overhangs the 86 mm
+      pump head. Lid-screw pillars are per side (`BOX_LID_SCREW_Z`), placed
+      clear of the terminals, which overhang the board edge.
   - LEGO-style assembly instructions: `docs/assembly/`, as a PDF and PNG
     pages.
 - Build everything with `cad/build.sh` (headless FreeCAD, ~2 min). It
@@ -142,8 +149,8 @@ behind the AC indoor unit.
      insert) and the reservoir (watertightness). Feed the results back into
      `params.py` and design.md.
   2. The user cuts and solders the board (docs/electronics.md §1, §4).
-     Still [TBC]: the board's grid (32 holes across on 2.54 mm, strips and
-     bus lines on the same rows), the SuperMini row spacing (15.24 assumed)
+     Still [TBC]: lines F and G must not beep together, the SuperMini row
+     spacing (15.24 assumed)
      and USB offset, and the buck's max input voltage. Confirmed on 2026-12-01:
      SuperMini 5V row on the right (USB up), TMC2209 "V985" EN top-left, buck
      8 × 7 holes with OUT left / IN right, + on top.

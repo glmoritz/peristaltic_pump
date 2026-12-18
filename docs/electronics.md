@@ -8,44 +8,54 @@ Companion to [design.md](design.md) §5 (electronics concept) and §6
 
 ```
  PSU 19 V ─J1─ F1 PTC ─┬─ D1 1N5819 ─── VM ─┬─ U3 TMC2209 ── J2 motor
- (bare wires)          └─ D2 P6KE24A to GND └─ U2 buck IN ─► +5V ─┬─ U1 ESP32-C3 5V pin
+ (bare wires)          └─ D2 P6KE24A to GND └─ U2 buck IN ─► +5V ─┬─ JP1 ─ U1 ESP32-C3 5V pin
                                    C1 100 µF at VM                 └─ J3 sensors (5 V)
  U1 3V3 ──► U3 VDD, EN pull-up     U1 IO7 STEP · IO21 EN · IO5 TX ─1k─┬─ PDN_UART
  TMC DIR strapped to GND                                  IO10 RX ────┘
  J3 L / H ─► 10k/20k divider (+2.2k pull-up for NPN) ─► U1 IO0 / IO1
 ```
 
-- **Board**: a **10 × 10 cm breadboard-style prototype board**, cut down to
-  **90 × 52 mm**. Each row across the board reads:
+- **Board**: a **10 × 10 cm breadboard-style prototype board**
+  ([photo](electronics/board.jpeg)), cut down to **82.8 × 55.9 mm**. Each
+  half of a row across the uncut board reads:
 
   ```
-  ||  =====  ||  =====  ||||  =====  ||  =====  ||
-  AB  C...G  HI  J...N  OPQR  S...W  XY  Z..AD  AEAF
+  ||  .  =====  ||  =====  .  ||   6.6 mm   ||  .  =====  ||  =====  .  ||
+  outer   strip centre strip   inner        inner   strip centre strip   outer
   ```
 
-  - `||` is a pair of **bus lines**: each line is one long vertical strip
-    (88 mm on the uncut board). There are 6 pairs, two of them in the middle.
+  - `||` is a pair of **bus lines**: two **separate** vertical tracks, each
+    one long strip running the full height.
   - `=====` is a **5-hole horizontal strip**, one per row.
-  - In use, 32 columns (A–AF) × 18 rows.
+  - `.` is a **skipped hole**: 5.08 mm between the holes on either side.
+  - The two halves are **6.6 mm apart** (hole to hole, measured). That is
+    not a multiple of 2.54 mm, so **no part has pins on both halves**: the
+    ESP32 lives in the left half, the TMC2209 in the right one, and only
+    wires and bridges cross the middle.
   - **The bus lines stand vertical as installed**, the same direction as the
-    pin rows of the ESP32 (USB-C down) and the TMC2209. So, as on a
-    solderless breadboard, every module pin lands on a strip of its own, and
-    the bus pair under each module stays free.
-- **Cutting the board**:
-  - keep the hole pattern centred left-right: 5.6 mm beyond the outer bus
-    lines on each side;
-  - keep 18 rows, with 4.4 mm of margin below row 1 and above row 18;
+    pin rows of the ESP32 (USB-C down) and the TMC2209. As on a solderless
+    breadboard, each module straddles its half's centre pair, so every
+    module pin lands on a strip of its own.
+- **Cutting the board** (28 hole columns × 18 rows are kept):
+  - **left and right**: cut along the middle of the skipped-hole gap between
+    each outer bus pair and the first strip. Both outer pairs go; the edge
+    is 2.54 mm from the first and last hole columns;
+  - **top and bottom**: keep 18 rows, plus **2 spare rows** of strips below
+    row 1 and above row 18. Cut halfway between the second and the third
+    spare row (6.35 mm from row 1 and from row 18);
   - the rest is an offcut for later.
 
-  The board's own corner holes are cut away, so **drill 4 × Ø2 mm** holes,
-  2.5 mm in from each edge, for the **M2 × 6 self-tapping screws** into the
-  printed studs. The corners are clear of copper and of parts.
+  Then **drill 4 × Ø2 mm** holes for the **M2 × 6 self-tapping screws**
+  into the printed studs. They sit in the spare rows, 2.5 mm in from the
+  bottom or top edge: bottom left and top left at 2.5 mm from the left
+  edge, top right at 2.5 mm from the right edge, bottom right at 73.5 mm
+  from the left edge (just left of J2). The spare strips carry no net.
 - **Modules on sockets**: the ESP32-C3 SuperMini and the TMC2209 sit in
   **8-pin female headers**, so they can be swapped. The buck module is
   soldered on pin headers, **turned 90°**: the + pins face left and IN is at
   the top.
 - **All cables on 5.08 mm screw terminals** (KF301 / "borne KRE"), wire
-  entry at the board edge:
+  entry at the board edge (the terminals overhang the edge by about 1 mm):
   - J3 sensors on the left;
   - J1 PSU and J2 motor on the right.
 
@@ -58,56 +68,72 @@ The layout is hole-accurate data in `cad/stripboard.py`. Running
    - every net is one piece;
    - no two nets touch;
    - every unused module pin is isolated;
-   - no lead sits under another part;
-   - **the two lines of a bus pair never carry two different nets**.
-     Thanks to this the layout is right whether the two lines of a pair are
-     joined on your board or not.
-2. **Draws it.**
+   - no lead sits under another part, and no hole holds two leads.
+
+   It also names the bus pairs whose two lines carry different nets
+   (only F/G: GND and +5V). **Those two lines must not beep together.**
+2. **Draws it**, with the real column spacing (the gaps show).
 3. **Writes the build tables** to
    [electronics/stripboard_tables.md](electronics/stripboard_tables.md).
 
 `cad/build.sh electronics` runs it too, and the housing's openings follow the
 same data.
 
+**Hole columns** after the cut, left to right as seen from the component
+side:
+
+```
+ A B C D E | F G | H I J K L  .  M N  (6.6 mm)  O P  .  Q R S T U | V W | X Y Z AA AB
+   strip     pair    strip      pair            pair      strip     pair     strip
+```
+
 **Bus lines** (all of them run the full height of the board):
 
-| Columns | Net | What it feeds |
-|---------|-----|---------------|
-| B | GND | ESP GND, sensor network |
-| H, I (under the ESP32) | +5V | ESP 5V pin, buck OUT+, sensor pull-ups, J3 5V |
-| P, Q, R (middle) | GND | buck GND, carries GND across to the TMC side |
-| X, Y (under the TMC2209) | GND | TMC GND, DIR, C1, J1−, D2 |
-| AE | VM (≈ 18.7 V) | TMC VM, C1 +, D1, buck IN+ |
-| A, O, AF | — | unused |
+| Line | Net | What it feeds |
+|------|-----|---------------|
+| F (under the ESP32) | GND | ESP GND, sensor network, J3 GND |
+| G (under the ESP32) | +5V | buck OUT+, JP1 (→ ESP 5V pin), sensor pull-ups, J3 5V |
+| M, N, O, P (middle) | GND | buck GND, carries GND across the 6.6 mm gap |
+| V, W (under the TMC2209) | GND | TMC GND, DIR, C1 −, J1 −, D2 |
 
 What keeps the wiring short:
 
 - **Most power connections are solder bridges**: a lead offcut soldered
   across two neighbouring pads on the copper side, joining a strip's end hole
-  to the bus line next to it. There are 16 of them, all listed in the tables.
-- **The ESP32 and the TMC2209 each straddle a bus pair**, facing each other
-  across the middle. Three insulated links on the component side join STEP,
-  PDN_UART and EN over the middle bus lines.
-- **DIR is strapped to GND** by a bridge. The pump turns one way only. To
-  reverse it, swap the two wires of one coil (or, in phase 2, set
+  to the bus line next to it. There are 12, all listed in the tables. One of
+  them, **M2–Q2**, is a 17 mm piece of tinned wire across the middle gap.
+- **The ESP32 and the TMC2209 each straddle their half's centre pair**,
+  facing each other across the middle. Three insulated links on the
+  component side join STEP, PDN_UART and EN over the middle bus lines.
+- **DIR is strapped to GND** by the M2–Q2 bridge. The pump turns one way
+  only. To reverse it, swap the two wires of one coil (or, in phase 2, set
   `GCONF.shaft` over UART).
 - **The buck is fed from VM** (after D1), so one diode protects both the
-  motor and the buck. The old layout's D4 is gone.
+  motor and the buck.
+- **VM has no bus line**: it is strip row 9 on the right (TMC VM, C1 +,
+  D1 K), and a copper-side wire takes it to the buck's IN+.
 - **What still needs wire**:
-  - 4 insulated links on the component side: STEP, PDN_UART, EN, and the
-    motor's 2A pole. A 5.08 mm terminal lands on every other row, while the
-    TMC's motor pins are on consecutive rows;
-  - 4 insulated wires on the copper side: 3V3 to the TMC VDD, GND from the
-    sensor side to the middle, VM to the buck's IN+, and IO1 up to the
-    sensor H network;
-  - **1 drilled hole** (AC3), which splits the TMC VDD strip from the J2 1B
+  - 5 insulated links on the component side: STEP, PDN_UART, EN, the
+    motor's 2A pole (a 5.08 mm terminal lands on every other row, while the
+    TMC's motor pins are on consecutive rows), and J3's 5 V over the GND
+    line;
+  - 5 insulated wires on the copper side: JP1 down to the ESP's 5V pin,
+    GND from line F to the middle, 3V3 to the TMC VDD, VM to the
+    buck's IN+, and IO1 up to the sensor H network;
+  - **1 drilled hole** (AA3), which splits the TMC VDD strip from the J2 1B
     pole.
+- **JP1, the ESP32's 5 V jumper**: a 2-pin header at G18–H18 with a jumper
+  cap. It is the only path from the board's +5 V to the SuperMini's 5V pin.
+  Pull the cap to debug over USB with the motor energized: the ESP32 then
+  runs from USB alone, while the buck keeps feeding the sensors, and the
+  two 5 V sources never meet. See §9.
 
 ## 3. Layout
 
-Hole names: **column A–AF from the left as seen from the component side
-(spreadsheet style: …, Z, AA, AB, …), row 1–18 from the bottom edge.** The
-copper-side drawing is mirrored, so column A is on the right there.
+Hole names: **column A–AB from the left as seen from the component side
+(spreadsheet style), counting only real holes (the gaps get no letter);
+row 1–18 from the bottom edge.** The copper-side drawing is mirrored, so
+column A is on the right there.
 
 ![Component side](electronics/stripboard_components.png)
 
@@ -118,29 +144,31 @@ The full list of the cut, the bridges, the wires and the part holes is in
 (generated; print it and tick the rows off).
 
 **Check before soldering** (all [TBC]):
-- **The board** (2026-12-18, from the user's description; check before the
-  first cut):
-  - every hole is on the 2.54 mm grid, including between a strip's end and
-    the bus line next to it (32 holes across in a row);
-  - the strips and the bus lines have holes on the same rows;
+- **The board** (layout and the 6.6 mm gap confirmed from the photo on
+  2026-12-18):
   - with the multimeter: a strip beeps along its 5 holes only, and a bus
-    line beeps from end to end.
+    line beeps from end to end;
+  - **the two lines of each pair do NOT beep together.** This matters for
+    F/G (GND and +5V). The photo shows a gap between them; if they turn out
+    to be joined, stop and re-plan before soldering.
 - **ESP32-C3 SuperMini**:
-  - row spacing assumed 15.24 mm (6 holes);
+  - row spacing assumed 15.24 mm (6 holes: D to J);
   - USB-C face about 3 mm below the first pin row;
   - with the chip facing you and USB-C **down**, the **left** column must read
     5V, GND, 3V3, 4, 3, 2, 1, 0 from the bottom (confirmed 2026-12-01 with
     USB up: 5V row on the right).
 - **TMC2209 ("V985" on the board)**:
+  - row spacing 12.7 mm (5 holes: S to X);
   - with EN and VM at the **top**, EN, MS1, MS2, PDN, UART, CLK, STEP, DIR
     run down the **left** column (EN top-left, confirmed 2026-12-01) and VM,
     GND, 2B, 2A, 1A, 1B, VDD, GND down the right;
-  - **Q11**: check with a multimeter that the PDN pin (U6) is the
+  - **Q11**: check with a multimeter that the PDN pin (S6) is the
     PDN_UART line. This only matters for phase 2.
 - **Buck module**: 8 × 7 holes, OUT −/+ on the left (bottom/top), IN −/+ on
   the right (confirmed 2026-12-01). On this board it is **turned 90°
-  anticlockwise**, so the + pins are on the left (OUT+ J10, IN+ J17) and the
-  − pins on the right (OUT− P10, IN− P17).
+  anticlockwise**, so the + pins are on the left (OUT+ H10, IN+ H17) and the
+  − pins on the right (OUT− M10, IN− M17). Its pins are 6 holes apart
+  across H–L, the gap and M: check that they line up with the board.
   - **Check its maximum input voltage:** it must be ≥ 25 V for a 19 V
     supply. Read the regulator IC marking.
 - **Screw terminals**: if a pin doesn't fit the 1 mm holes, open the hole
@@ -151,71 +179,76 @@ The full list of the cut, the bridges, the wires and the part holes is in
 Work from the flattest part to the tallest, so the board always lies flat on
 the bench.
 
-1. **Cut the board** to 90 × 52 mm (§1) and drill the 4 corner holes.
-2. **The cut**: twist a 3–4 mm drill bit by hand in **AC3** until the copper
-   ring is gone. Check with the continuity beeper that Z3 (TMC VDD) and AD3
+1. **Cut the board** to 82.8 × 55.9 mm (§1), drill the 4 mounting holes,
+   and beep F against G (they must be apart).
+2. **The cut**: twist a 3–4 mm drill bit by hand in **AA3** until the copper
+   ring is gone. Check with the continuity beeper that X3 (TMC VDD) and AB3
    (J2 1B) are now apart.
 3. **Low parts under the ESP32 footprint**:
-   - R1 (K1–K6) lying flat, and R2 (G3–J8), lying flat on a diagonal;
+   - R1 (I1–I6) lying flat, and R2 (E3–H8), lying flat on a diagonal;
    - these are hidden once the module is in, so check their values first.
 4. **Sensor network**:
-   - lying flat: RSL (E8–E11);
-   - standing: RBL, RBH, RSH, then RPL, RPH **only for NPN sensors**;
-   - then CL (F9–F11) and CH (E13–E15).
+   - lying flat: RSL (C8–C11);
+   - standing: RBL (B8/B9), RBH (A7/A9), RSH (D12/D13), then RPL (E11/G11)
+     and RPH (E13/G13) **only for NPN sensors**. The RP leads hop over line
+     F: keep them clear of its pads;
+   - then CL (D9–D11) and CH (C13–C15).
 5. **Power parts**:
-   - **D1** (band, K, on AE18, the VM line);
-   - **D2** standing, body on Y18 (GND line), band (K) on Z18;
-   - **F1** (PTC, AA16–AA18);
-   - **C1** (+ on AE11, the long lead).
+   - **D1** lying along column Z, A on Z13, band (K) on Z9 (the VM row);
+   - **D2** standing, body on W13 (GND line), band (K) on X13;
+   - **F1** (PTC, Y13–Y15);
+   - **C1** (+ on AB9, the long lead; − on AB10).
    - Check every band against the drawing: a reversed D1 means no power, a
      reversed D2 shorts the PSU through F1.
-6. **Female headers**: 2 × 8 for the ESP32 (columns F and L, rows 1–8)
-   and 2 × 8 for the TMC2209 (columns U and Z, rows 2–9).
+6. **Female headers**: 2 × 8 for the ESP32 (columns D and J, rows 1–8)
+   and 2 × 8 for the TMC2209 (columns S and X, rows 2–9).
    - Plug the modules in while soldering, so the headers end up straight
      and at the right spacing.
    - Then pull the modules out again.
-7. **Buck module** on pin headers (J10, P10, J17, P17), turned 90° as
-   above.
+7. **Buck module** on pin headers (H10, M10, H17, M17), turned 90° as
+   above, then **JP1**: a 2-pin male header at G18–H18, with its jumper cap.
 8. **Screw terminals** J3, J1, J2, wire entries facing the board edge.
-9. **Insulated links on the component side** (4, solid-core insulated
-   wire, flat on the board): N3→S3 (STEP), N6→S6 (PDN_UART), N8→S9 (EN),
-   AA6→AA1 (motor 2A).
-10. **Solder bridges on the copper side** (16): bend a lead offcut across the
+9. **Insulated links on the component side** (5, solid-core insulated
+   wire, flat on the board): L3→Q3 (STEP), L6→Q6 (PDN_UART), L8→Q9 (EN),
+   Y6→Y1 (motor 2A), E17→G17 (J3 5V).
+10. **Solder bridges on the copper side** (12): bend a lead offcut across the
     named pads and solder both ends. Where a bridge shares a pad with a
-    module pin, solder it to that pin's joint. **P2–S2** runs across 4 pads.
-11. **Insulated wires on the copper side** (4, 0.25 mm² hook-up wire).
-    Solder each end into the named hole from the copper side, and trim the
-    end flush on the component side (N17 is under the buck):
-    - D3→AB3 (3V3 → TMC VDD);
-    - G9→P9 (GND, sensor side → middle);
-    - N17→AE17 (VM → buck IN+);
-    - D7→G12 (IO1 → sensor H network).
+    module pin, solder it to that pin's joint. **M2–Q2** is a piece of
+    tinned wire across 5 pads and the middle gap.
+11. **Insulated wires on the copper side** (5, 0.25 mm² hook-up wire).
+    Solder each end onto the named pad from the copper side. They cross
+    other pads, so keep the insulation on all the way:
+    - I18→E1 (JP1 → ESP 5V pin);
+    - F9→M9 (GND, line F → middle);
+    - B3→Z3 (3V3 → TMC VDD);
+    - L17→Y9 (VM → buck IN+);
+    - C7→E12 (IO1 → sensor H network).
 
-    Lay them flat and away from the corner holes.
+    Lay them flat and away from the mounting holes.
 12. **Continuity check against the tables** before any power is applied:
     - GND vs +5V, GND vs VM, +5V vs 3V3: no beep;
-    - J1− (AD14) to ESP GND (F2) and to TMC GND (Z2): beep;
+    - J1− (AB17) to ESP GND (D2) and to TMC GND (X2): beep;
     - each J2 pole to its TMC pin: beep.
 
 ## 5. Connections
 
 | Net | Where | Notes |
 |-----|-------|-------|
-| J1+ → F1 → D1 | AD16 → AA16/AA18 → AB18 | F1 = PTC resettable fuse, 1.1 A hold, ≥ 30 V (MF-R110) |
-| VM (≈ 18.7 V) | D1 K on the AE line, AE9 bridge to TMC VM, C1 +, wire to buck IN+ | D1 = reverse-polarity protection (Schottky, 0.3 V) for the motor and the buck |
-| TVS | D2 from the F1/D1 node (Z18) to the GND line (Y18) | a reversed PSU drives D2 forward and trips F1 |
-| GND | lines B, P–R, X–Y; wire G9→P9 joins the sensor side; P2–S2 bridges the middle to TMC DIR | the buck's IN− and OUT− are one net inside the module too |
-| +5V | buck OUT+ (J10) → I10 bridge → lines H, I → G1 bridge → ESP 5V | **set the buck to 5.0 V before fitting anything** |
+| J1+ → F1 → D1 | AB15 → Y15/Y13 → Z13 | F1 = PTC resettable fuse, 1.1 A hold, ≥ 30 V (MF-R110) |
+| VM (≈ 18.7 V) | strip row 9 on the right: D1 K (Z9), TMC VM (X9), C1 + (AB9); wire Y9→L17 to buck IN+ | D1 = reverse-polarity protection (Schottky, 0.3 V) for the motor and the buck |
+| TVS | D2 from the F1/D1 node (X13) to the GND line (W13) | a reversed PSU drives D2 forward and trips F1 |
+| GND | lines F, M–P, V–W; wire F9→M9 joins line F to the middle; M2–Q2 bridges the middle to TMC DIR | the buck's IN− and OUT− are one net inside the module too |
+| +5V | buck OUT+ (H10) → G10 bridge → line G → **JP1** (G18–H18) → copper wire I18→E1 → ESP 5V (D1) | **set the buck to 5.0 V before fitting anything**. JP1 out = ESP32 off the board's 5 V |
 | 3V3 | ESP 3V3 (row 3, left strip) → copper wire → TMC VDD; R2 | |
-| STEP | IO7 (L3) → link N3→S3 → TMC STEP (U3) | |
-| DIR | TMC DIR (U2) → bridge W2–X2 → GND | fixed direction. The firmware's `dir-gpios` points at unwired IO20 |
-| EN | IO21 (L8) → link N8→S9 → TMC EN (U9); **R2 10k to 3V3** | active low. The pull-up keeps the motor off while the ESP32 boots |
-| UART TX | IO5 (L1) → **R1 1k** → PDN_UART | phase 2. Wired now |
-| UART RX | IO10 (L6) → link N6→S6 → PDN_UART (U6) | phase 2 |
+| STEP | IO7 (J3) → link L3→Q3 → TMC STEP (S3) | |
+| DIR | TMC DIR (S2) → bridge M2–Q2 → GND | fixed direction. The firmware's `dir-gpios` points at unwired IO20 |
+| EN | IO21 (J8) → link L8→Q9 → TMC EN (S9); **R2 10k to 3V3** | active low. The pull-up keeps the motor off while the ESP32 boots |
+| UART TX | IO5 (J1) → **R1 1k** (I1–I6) → PDN_UART | phase 2. Wired now |
+| UART RX | IO10 (J6) → link L6→Q6 → PDN_UART (S6) | phase 2 |
 | MS1, MS2, CLK, UART pin | open, each on its own strip | internal pull-downs → 8 µsteps, 256 interpolated (design.md §5.1) |
 | Motor | TMC 1B/1A/2A/2B → J2 | **J2 from the bottom: 2A, 1B, 1A, 2B**. Coil A (1A/1B) goes on the **middle two** poles, coil B on the **outer two**. Find the pairs with a multimeter (≈ low Ω within a coil) |
 | Sensor L / H | J3 L / H → network → IO0 / IO1 | §6 |
-| Button (opt.) | IO4 (E4) / GND (E2) | flying leads to a panel button: mute alarm, hold 5 s → Wi-Fi portal |
+| Button (opt.) | IO4 (C4) / GND (C2) | flying leads to a panel button: mute alarm, hold 5 s → Wi-Fi portal |
 
 Unused on purpose:
 - GPIO2, 8 and 9 are boot-strapping pins, and IO8 also drives the on-board
@@ -250,9 +283,9 @@ The same parts suit every sensor output type. Only the pull-up changes
 
 ## 7. Housing
 
-- **Size and placement**: 111 × 35 × 61 mm (W × D × H); it was 91 × 59 for
-  the 5 × 7 cm stripboard. It is now 25 mm wider than the 86 mm pump head,
-  so it overhangs by 12.5 mm on each side: check this against the recess
+- **Size and placement**: 104 × 35 × 65 mm (W × D × H); it was 91 × 59 for
+  the 5 × 7 cm stripboard. It is 18 mm wider than the 86 mm pump head, so
+  it overhangs by about 9 mm on each side: check this against the recess
   (Q10).
   - It bolts to the **back (+y) wall of the pump head** with 2× M3 × 8 from inside
     the box into heat-set inserts.
@@ -263,8 +296,9 @@ The same parts suit every sensor output type. Only the pull-up changes
     entries:
     - J3 Ø6 in the left (−x) wall;
     - J1 Ø6.5 and J2 Ø6 in the right (+x) wall;
-    - J2's hole is 3.5 mm higher than its terminal, to clear the lower
-      lid-screw pillar, and the upper pillars sit at z = 35 to clear J1;
+    - the terminals overhang the board edge, so the lid-screw pillars sit
+      where no terminal is: z = −8 and 37.5 on the left, 18.5 and 37.5 on
+      the right (`BOX_LID_SCREW_Z`);
   - **USB-C through the bottom wall**, under the ESP32 (14 × 10 mm);
   - **vent slots** in the front lid, in front of the TMC2209.
 
@@ -299,8 +333,9 @@ The same parts suit every sensor output type. Only the pull-up changes
 | J1 | screw terminal 2-pole 5.08 mm (KF301) | 1 | PSU |
 | J2 | screw terminal 4-pole 5.08 mm (or 2 × 2-pole) | 1 | motor |
 | J3 | screw terminal 4-pole 5.08 mm (or 2 × 2-pole) | 1 | sensors. The two sensors share the 5 V and GND screws (2 wires per screw, or a twin ferrule) |
-| — | 10 × 10 cm breadboard-style board (cut to 90 × 52), 2× 8-pin female header ×2, 4 single male header pins (buck) | 1 | |
-| — | lead offcuts (bridges), solid-core insulated wire (component-side links), 0.25 mm² insulated wire (copper side) | | |
+| — | 10 × 10 cm breadboard-style board (cut to 82.8 × 55.9), 2× 8-pin female header ×2, 4 single male header pins (buck) | 1 | |
+| — | lead offcuts and ~2 cm tinned wire (bridges), solid-core insulated wire (component-side links), 0.25 mm² insulated wire (copper side) | | |
+| JP1 | 2-pin male header 2.54 mm + jumper cap | 1 | ESP32 5 V jumper |
 | SW1 | panel push button + 2 wires | opt. | |
 | — | M2 × 6 self-tapping | 4 | board → studs |
 | — | M3 × 8 + M3 × 10, M3 heat-set inserts | 2 + 4, 4 | box → pump, lid → box |
@@ -311,17 +346,23 @@ The same parts suit every sensor output type. Only the pull-up changes
    and voltages:
    - D1 blocks if the wires are swapped (no voltage on VM). D2 conducts
      and F1 warms up and trips, which is expected;
-   - VM (C1 +, AE11) should be about 18.7 V.
-2. **Set the buck to 5.0 V** with its trimpot, measured at J10 (OUT+).
+   - VM (C1 +, AB9) should be about 18.7 V.
+2. **Set the buck to 5.0 V** with its trimpot, measured at H10 (OUT+).
    The buck is powered as soon as VM is, so do this first.
    - Brand-new modules can come set to anything up to the input voltage,
      which would kill the ESP32.
-   - Check 5 V at F1 (the ESP 5V pin) too: that proves the bridges I10–J10,
-     H4–I4 and G1–H1.
-3. Fit the ESP32. The 19 V supply now powers it through the 5 V pin.
-   - **Don't connect USB and the 19 V supply at the same time** until you've
-     checked whether your SuperMini has a diode between VBUS and its 5V pin.
-     Without one, the USB port and the buck drive the same rail.
+   - With JP1 fitted, check 5 V at D1 (the ESP 5V pin) too: that proves the
+     bridge G10–H10, JP1 and the copper wire I18→E1. With JP1 pulled, D1
+     must read 0 V.
+3. Fit the ESP32. With JP1 fitted, the 19 V supply powers it through the
+   5 V pin.
+   - **USB and the 19 V supply together: pull JP1 first.** The SuperMini
+     may have no diode between VBUS and its 5V pin, and then the USB port
+     and the buck would drive the same rail. With JP1 out, the ESP32 runs
+     from USB and the motor side from the PSU; GND stays common, which is
+     what the signals need.
+   - **Never run with JP1 out and USB unplugged.** The ESP32, and with it
+     the TMC's 3V3 logic supply (VDD), would be off while VM is live.
 4. **Set the TMC2209 current** (design.md §3.3), with the motor *disconnected*
    and VM and VDD powered:
    - measure VREF between the pot wiper and GND;

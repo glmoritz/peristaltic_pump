@@ -151,10 +151,10 @@ SENSOR_H_FACE = ("+x", 12.0)       # H sensor on the +x wall, centred at y = +12
 # Electronics: perfboard + housing bolted to the pump head's +y (back) wall
 # --------------------------------------------------------------------------
 import stripboard as _sb  # noqa: E402
-PERF_W = _sb.BOARD_W           # 10 x 10 cm breadboard-style board cut to 90 x 52 (cad/stripboard.py),
+PERF_W = _sb.BOARD_W           # 10 x 10 cm breadboard-style board cut to 82.8 x 54.2 (cad/stripboard.py),
 PERF_H = _sb.BOARD_H           #   landscape: u along x, v along z
 PERF_T = 1.6
-PERF_HOLE_INSET = 2.5          # mounting holes, drilled after cutting the board, centres from the edges
+PERF_HOLES = _sb.MOUNT_HOLES   # M2 mounting holes (u, v), drilled after cutting the board
 PERF_HOLE_D = 2.0              # M2
 PERF_COMP_MAX_H = 20.0         # tallest part above the board (TMC2209 + heatsink on sockets)
 STUD_D = 6.0
@@ -176,7 +176,9 @@ from stripboard import housing_parts as _housing_parts, terminal_centre as _term
 PCB_PARTS = _housing_parts()
 PCB_TERMINAL_CENTRE = {j: _terminal_centre(j) for j in ("J1", "J2", "J3")}
 # Cable holes through the side walls: (terminal, wall side, hole diameter, z offset from the
-# terminal centre). J2 is raised 3.5 mm to clear the lower lid-screw pillar.
-BOX_CABLE_HOLES = (("J3", -1, 6.0, 0.0), ("J1", +1, 6.5, 0.0), ("J2", +1, 6.0, 3.5))
+# terminal centre).
+BOX_CABLE_HOLES = (("J3", -1, 6.0, 0.0), ("J1", +1, 6.5, 0.0), ("J2", +1, 6.0, 0.0))
 BOX_SIDE_GAP = 8.0             # board edge to side wall: room for the lid-screw pillars
-BOX_LID_SCREW_Z = (-4.0, 35.0) # lid screws on both side pillars (pump z coordinates); 35 clears J1
+# Lid screws on the side pillars, per side (-1 = sensor side, +1 = PSU/motor side), pump z.
+# Each pillar sits where no terminal (they overhang the board edge) or cable hole is.
+BOX_LID_SCREW_Z = {-1: (-8.0, 37.5), +1: (18.5, 37.5)}

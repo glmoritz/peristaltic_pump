@@ -42,8 +42,7 @@ def uv(u, v):
 
 
 def board_holes():
-    i = P.PERF_HOLE_INSET
-    return [uv(u, v) for u in (i, P.PERF_W - i) for v in (i, P.PERF_H - i)]
+    return [uv(u, v) for u, v in P.PERF_HOLES]
 
 
 def part_center_u(name):
@@ -58,7 +57,7 @@ def make_box():
     # soften the 4 front-to-back edges
     # lid-screw pillars in the side gaps (clear of the board, which slides in from the front)
     for sx in (-1, 1):
-        for z in P.BOX_LID_SCREW_Z:
+        for z in P.BOX_LID_SCREW_Z[sx]:
             x0, x1 = sorted((sx * (PILLAR_X - 3.5), sx * XI))
             pil = box(x0, x1, Y_IN - 0.01, Y_LID, z - 3.5, z + 3.5)
             pil = pil.fuse(cyl_dir(3.5, Y_LID - Y_IN, (sx * PILLAR_X, Y_IN, z), (0, 1, 0)))
@@ -90,7 +89,7 @@ def make_box():
 def make_lid():
     s = box(-XO, XO, Y_LID, Y_FRONT, Z_BOT, Z_TOP)
     for sx in (-1, 1):
-        for z in P.BOX_LID_SCREW_Z:
+        for z in P.BOX_LID_SCREW_Z[sx]:
             s = s.cut(cyl_dir(P.HOLE_M3 / 2, 10, (sx * PILLAR_X, Y_LID - 1, z), (0, 1, 0)))
     # vent slots in front of the TMC2209 (front face: drips run past, not in)
     u, v = part_center_u("U3")

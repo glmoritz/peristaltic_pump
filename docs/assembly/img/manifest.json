@@ -252,7 +252,7 @@
    "n": 15,
    "section": "Electronics",
    "title": "Solder the board",
-   "note": "Cut the board to 90 x 52 mm, then solder by following docs/electronics.md (bridges, low parts, then sockets). Set the buck to 5.0 V BEFORE fitting the ESP32 and the sensors.",
+   "note": "Cut the board to 82.8 x 55.9 mm, then solder by following docs/electronics.md (bridges, low parts, then sockets). Set the buck to 5.0 V BEFORE fitting the ESP32 and the sensors.",
    "times": 1,
    "img": "docs/assembly/img/step_15.png",
    "callouts": [

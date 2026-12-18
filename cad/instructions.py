@@ -188,7 +188,7 @@ def main():
     mount_screws = E.make_mount_screws()
     m2 = [L.screw((x, E.Y_BOARD_F, z), (0, -1, 0), 2, 6) for x, z in E.board_holes()]
     elid_screws = [L.screw((sx * E.PILLAR_X, E.Y_FRONT, z), (0, -1, 0), 3, 10)
-                   for sx in (-1, 1) for z in P.BOX_LID_SCREW_Z]
+                   for sx in (-1, 1) for z in P.BOX_LID_SCREW_Z[sx]]
 
     # ---------------------------------------------------------------- thumbnails
     thumbs = {
@@ -313,7 +313,7 @@ def main():
 
     el_s = "Electronics"
     step(el_s, "Solder the board", [], [((0, 0, 0), board_items)], [("board", 1)],
-         "Cut the board to 90 x 52 mm, then solder by following docs/electronics.md (bridges, low parts, then sockets). "
+         "Cut the board to 82.8 x 55.9 mm, then solder by following docs/electronics.md (bridges, low parts, then sockets). "
          "Set the buck to 5.0 V BEFORE fitting the ESP32 and the sensors.", look=(-0.25, -1.0, -0.35))
     pump_full = [(base, GREY), (motor, DARK), (plid, GREY)] + [(s, STEEL) for s in lid_screws]
     step(el_s, "Box on the pump", pump_full,
