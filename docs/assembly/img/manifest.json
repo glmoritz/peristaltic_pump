@@ -39,10 +39,36 @@
   {
    "n": 3,
    "section": "Pump head",
+   "title": "Skirt and feet",
+   "note": "4 inserts into the corners under the base, 2 into the bosses on the skirt's back wall (for the electronics box). Pass the motor cable out through the slot in the skirt's back wall, fit the skirt under the base and screw it from below, through the open bottom (long 2.5 mm hex key). Press the 2 TPU feet into the front corners.",
+   "times": 1,
+   "img": "docs/assembly/img/step_03.png",
+   "callouts": [
+    [
+     "skirt",
+     1
+    ],
+    [
+     "insert_m3",
+     6
+    ],
+    [
+     "m3x10",
+     4
+    ],
+    [
+     "foot",
+     2
+    ]
+   ]
+  },
+  {
+   "n": 4,
+   "section": "Pump head",
    "title": "Rollers — build 3",
    "note": "Slide 2 bearings onto each printed sleeve, flange at the bottom. Make 3.",
    "times": 3,
-   "img": "docs/assembly/img/step_03.png",
+   "img": "docs/assembly/img/step_04.png",
    "callouts": [
     [
      "sleeve",
@@ -55,12 +81,12 @@
    ]
   },
   {
-   "n": 4,
+   "n": 5,
    "section": "Pump head",
    "title": "Lower rotor inserts",
    "note": "Press the M4 inserts into the flat top face (the face without the clamp).",
    "times": 1,
-   "img": "docs/assembly/img/step_04.png",
+   "img": "docs/assembly/img/step_05.png",
    "callouts": [
     [
      "rotor_lower",
@@ -73,12 +99,12 @@
    ]
   },
   {
-   "n": 5,
+   "n": 6,
    "section": "Pump head",
    "title": "Rollers on the rotor",
    "note": "Stand each roller over an insert.",
    "times": 1,
-   "img": "docs/assembly/img/step_05.png",
+   "img": "docs/assembly/img/step_06.png",
    "callouts": [
     [
      "roller",
@@ -87,12 +113,12 @@
    ]
   },
   {
-   "n": 6,
+   "n": 7,
    "section": "Pump head",
    "title": "Upper rotor",
    "note": "Bosses down onto the bearings. Tighten until the rollers spin freely with no up-down play.",
    "times": 1,
-   "img": "docs/assembly/img/step_06.png",
+   "img": "docs/assembly/img/step_07.png",
    "callouts": [
     [
      "rotor_upper",
@@ -105,12 +131,12 @@
    ]
   },
   {
-   "n": 7,
+   "n": 8,
    "section": "Pump head",
    "title": "Rotor onto the motor",
-   "note": "First drop 2 M3 nuts into the slots under the clamp. Slide the rotor over the motor hub. Tighten each grub screw through the hole in the front wall (1.5 mm hex key), turning the rotor between them.",
+   "note": "First drop the M3 nut into the slot under the clamp. Turn the motor shaft so its flat faces the front wall and slide the rotor down over it (the bore is D-shaped). Tighten the grub screw onto the flat through the hole in the front wall (1.5 mm hex key).",
    "times": 1,
-   "img": "docs/assembly/img/step_07.png",
+   "img": "docs/assembly/img/step_08.png",
    "callouts": [
     [
      "rotor_asm",
@@ -118,21 +144,21 @@
     ],
     [
      "nut_m3",
-     2
+     1
     ],
     [
      "grub_m3",
-     2
+     1
     ]
    ]
   },
   {
-   "n": 8,
+   "n": 9,
    "section": "Pump head",
    "title": "Track insert",
    "note": "Start with the 2.6 mm insert (2 dimples). The 2.4 and 2.8 inserts are for tuning: use the loosest one that still pumps.",
    "times": 1,
-   "img": "docs/assembly/img/step_08.png",
+   "img": "docs/assembly/img/step_09.png",
    "callouts": [
     [
      "track",
@@ -141,12 +167,12 @@
    ]
   },
   {
-   "n": 9,
+   "n": 10,
    "section": "Pump head",
    "title": "Hose",
    "note": "Push the hose between the rollers and the track while turning the rotor by hand. Both legs go into the U-slots in the front wall.",
    "times": 1,
-   "img": "docs/assembly/img/step_09.png",
+   "img": "docs/assembly/img/step_10.png",
    "callouts": [
     [
      "hose",
@@ -155,12 +181,12 @@
    ]
   },
   {
-   "n": 10,
+   "n": 11,
    "section": "Pump head",
    "title": "Lid",
    "note": "The tabs under the lid press the hose into the U-slots so it cannot creep.",
    "times": 1,
-   "img": "docs/assembly/img/step_10.png",
+   "img": "docs/assembly/img/step_11.png",
    "callouts": [
     [
      "pump_lid",
@@ -173,12 +199,12 @@
    ]
   },
   {
-   "n": 11,
+   "n": 12,
    "section": "Reservoir",
    "title": "Heat-set inserts",
-   "note": "4 in the corner columns (lid), 2 in each pair of sensor bosses. The bosses are blind: the wall stays watertight. Test-fill the box with water before going on.",
+   "note": "4 in the corner columns (lid, from the top), 2 per sensor from the outside of the wall. The sensor holes are blind (bosses inside): the wall stays watertight. Test-fill the box with water before going on.",
    "times": 1,
-   "img": "docs/assembly/img/step_11.png",
+   "img": "docs/assembly/img/step_12.png",
    "callouts": [
     [
      "res_body",
@@ -191,24 +217,10 @@
    ]
   },
   {
-   "n": 12,
-   "section": "Reservoir",
-   "title": "Strainer",
-   "note": "Into the ring on the floor, in the corner nearest the pump.",
-   "times": 1,
-   "img": "docs/assembly/img/step_12.png",
-   "callouts": [
-    [
-     "strainer",
-     1
-    ]
-   ]
-  },
-  {
    "n": 13,
    "section": "Reservoir",
    "title": "Level sensors",
-   "note": "L sensor on the front wall, H sensor on the right wall. Sensing face against the wall, cable pointing down. Leave the screws slightly loose: the slots adjust the height.",
+   "note": "L sensor on the front wall, H sensor on the right wall. The ears are on the sensing face: lay that face flat on the wall, cable pointing down, and screw the ears to the inserts. Snug only: the wall is 2 mm and the inserts are blind.",
    "times": 1,
    "img": "docs/assembly/img/step_13.png",
    "callouts": [
@@ -217,11 +229,7 @@
      2
     ],
     [
-     "clip",
-     2
-    ],
-    [
-     "m3x8",
+     "m3x6",
      4
     ]
    ]
@@ -230,7 +238,7 @@
    "n": 14,
    "section": "Reservoir",
    "title": "Lid and pickup hose",
-   "note": "Feed the pump's inlet hose through the small collar and push it into the strainer socket. The AC drain hose just drops into the big collar.",
+   "note": "Cut the end of the pump's inlet hose at 45°. Feed it down through the small collar until it stands in the little sump on the floor (no strainer: it would clog). The AC drain hose just drops into the big collar.",
    "times": 1,
    "img": "docs/assembly/img/step_14.png",
    "callouts": [
@@ -266,7 +274,7 @@
    "n": 16,
    "section": "Electronics",
    "title": "Box on the pump",
-   "note": "From inside the box, screw it to the 2 inserts in the pump's back wall.",
+   "note": "Pull the motor cable through the slot in the box's back wall first. From inside the box, screw it to the 2 inserts in the pump's back wall and the 2 in the skirt. Press the 2 TPU feet into the box floor: the brick now stands on 4 feet.",
    "times": 1,
    "img": "docs/assembly/img/step_16.png",
    "callouts": [
@@ -276,6 +284,10 @@
     ],
     [
      "m3x8",
+     4
+    ],
+    [
+     "foot",
      2
     ]
    ]
@@ -302,7 +314,7 @@
    "n": 18,
    "section": "Electronics",
    "title": "Cables and lid",
-   "note": "Cables come in through the side holes: J3 sensors on the left, J1 power and J2 motor on the right. Leave a drip loop in each cable before closing the lid.",
+   "note": "Sensor cable (left) and PSU cable (right) come up through the holes in the floor: zip-tie each to the post beside its hole, then run it up the side to J3 / J1. The motor cable, already inside, goes up the right side to J2. Leave a drip loop in each outside cable.",
    "times": 1,
    "img": "docs/assembly/img/step_18.png",
    "callouts": [
@@ -330,8 +342,18 @@
   },
   "motor": {
    "img": "docs/assembly/img/part_motor.png",
-   "label": "Stepper motor",
+   "label": "Stepper motor NEMA 17",
    "inventory": false
+  },
+  "skirt": {
+   "img": "docs/assembly/img/part_skirt.png",
+   "label": "Pump skirt (printed)",
+   "inventory": true
+  },
+  "foot": {
+   "img": "docs/assembly/img/part_foot.png",
+   "label": "Foot (printed in TPU)",
+   "inventory": true
   },
   "m3x8": {
    "img": "docs/assembly/img/part_m3x8.png",
@@ -385,7 +407,7 @@
   },
   "grub_m3": {
    "img": "docs/assembly/img/part_grub_m3.png",
-   "label": "M3 × 8 grub screw",
+   "label": "M3 × 12 grub screw",
    "inventory": true
   },
   "rotor_asm": {
@@ -413,19 +435,14 @@
    "label": "Reservoir (printed)",
    "inventory": true
   },
-  "strainer": {
-   "img": "docs/assembly/img/part_strainer.png",
-   "label": "Strainer (printed)",
-   "inventory": true
-  },
   "sensor": {
    "img": "docs/assembly/img/part_sensor.png",
    "label": "Level sensor",
    "inventory": true
   },
-  "clip": {
-   "img": "docs/assembly/img/part_clip.png",
-   "label": "Sensor clip (printed)",
+  "m3x6": {
+   "img": "docs/assembly/img/part_m3x6.png",
+   "label": "M3 × 6 screw",
    "inventory": true
   },
   "res_lid": {

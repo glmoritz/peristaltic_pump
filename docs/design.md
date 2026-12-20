@@ -1,6 +1,6 @@
 # Quiet Condensate Peristaltic Pump — Design Document
 
-Status: **draft v0.19** (2026-12-18) — requirements, concept, CAD v1 (`cad/`), electronics ([electronics.md](electronics.md)) and assembly instructions ([assembly/](assembly/README.md)).
+Status: **draft v0.20** (2026-12-20) — requirements, concept, CAD v1 (`cad/`), electronics ([electronics.md](electronics.md)) and assembly instructions ([assembly/](assembly/README.md)).
 This file is the single source of truth for the project and will evolve until
 the working prototype. Values marked **[TBC]** are assumptions waiting for a
 measurement or confirmation; see [Open questions](#11-open-questions).
@@ -31,7 +31,7 @@ measurement or confirmation; see [Open questions](#11-open-questions).
 | R6 | Fail-safe | detect pump failure / overflow risk and **notify Home Assistant**. A future HA automation turns the LG AC off (via its Wi-Fi) |
 | R7 | Power | laptop power supply, **19 V 2.1 A**, 90 × 37 × 26 mm brick (no plug: screw terminal or soldered jack) |
 | R8 | Envelope | must fit the wall recess behind the AC **[TBC: measure recess]**, reference is the Masterflow 20 footprint (section 4.6) |
-| R9 | Use parts already bought | 608-type skateboard bearings (10 pcs), TMC2209, NEMA stepper, ESP32-C3 SuperMini, 2× non-contact level sensors, silicone hose 4 × 7 mm |
+| R9 | Use parts already bought | 608-type skateboard bearings (10 pcs), TMC2209, ESP32-C3 SuperMini, 2× non-contact level sensors, silicone hose 4 × 7 mm. The stepper on hand was unipolar: a NEMA 17 was bought instead (§3.3) |
 | R10 | Firmware | **Zephyr RTOS**, MQTT, Home Assistant MQTT discovery (same pattern as the user's existing projects) |
 | R11 | Reservoir | **new, 3D printed** |
 
@@ -97,37 +97,36 @@ low), the step rates halve. The chip interpolates to 256 µsteps either way.
 
   **This is a rough estimate. Measure it on the track test print.** Torque
   scales roughly with r_hose and very strongly with the occlusion gap.
-- **Motor (measured 2026-11-25): 38 × 38 mm frame, 33 mm body.** This is
-  neither a NEMA 14 (35.2 mm) nor a NEMA 17 (42.3 mm). It is most likely a
-  **39 mm-class ("NEMA 16", e.g. 39BYG) motor**, typically
-  **≈ 0.15–0.25 N·m holding torque** at this length.
-  - **Mounting holes**: 43.5 mm on the diagonal → **31 mm square pattern**.
-    That is the *same pattern as a NEMA 17*.
-  - **Output**: a smooth cylindrical hub, **Ø16.8 × 11 mm**, with a radial set
-    screw, is fitted on the shaft (section 4.2).
-  - **No rating label.** To estimate the current:
-    - measure the phase resistance with a multimeter, across the two wires of
-      one coil;
-    - as a rule of thumb for small motors: R ≈ 1–4 Ω → ~0.8–1.2 A class;
-      R ≈ 10–30 Ω → ~0.3–0.5 A class;
-    - then tune on the bench: start at **≈ 0.4 A RMS** and raise it until the
-      rotor never skips at full speed. Keep the motor case **≤ 50 °C** after
-      1 h, since it sits in a closed wall cavity.
-- **User decision (2026-11-25):** if this motor proves too weak, buy a
-  **NEMA 17**. The design keeps that swap cheap:
-  - the same 31 mm hole pattern;
-  - a pump base with a motor pocket sized for 42.3 mm;
-  - an interchangeable rotor hub insert (section 4.2).
-- **Conclusion: the margin is thin.** Mitigations, in order:
+- **Motor (2026-12-20): NEMA 17, 42HS40-1204** (HLTNC, AliExpress; datasheet,
+  drawing and wiring in [`motor/README.md`](../motor/README.md)).
+  - **Why it changed:** the 39 mm-class motor on hand (38 × 38 × 33 mm, hub
+    Ø16.8 × 11) turned out to be **unipolar**, which the TMC2209 cannot drive.
+    That also ended its thin torque margin.
+  - **Data:** bipolar, 4 wires, 1.8°, **1.2 A**, 2.5 Ω, 5 mH,
+    **0.45 N·m holding torque**, 42.2 × 42.2 × 40 mm, 256 g. Ø5 × 24 mm
+    shaft, Ø22 × 2 mm pilot boss, 4 × M3 on the 31 mm square (4.5 mm deep).
+  - **Why this one:** torque ≈ 0.45 N·m × I / 1.2 A, against an estimated
+    0.09–0.22 N·m. 0.8 A RMS gives ≈ 0.30 N·m, a 1.4× margin over the
+    high estimate, at 3.2 W of copper loss. A 2 A motor would exceed what a
+    StepStick TMC2209 can deliver continuously, and a longer one would put
+    more heat into the wall for torque we cannot use. 19 V is fine: the
+    TMC2209 limits the current itself (VM up to 29 V).
+  - **Current:** start at **0.8 A RMS (VREF ≈ 1.13 V on a 0.11 Ω-sense
+    module)**. Find the lowest current that never skips at 196 RPM with water
+    in the hose and add ~20 %. Don't go above 1.0 A without checking the
+    driver's heatsink and the motor case (≤ 50 °C after 1 h, in the skirt
+    inside the wall).
+  - **[TBC] on arrival:** the shaft's D-flat and its length (the rotor's
+    D-bore covers 15 mm from the tip, `NEMA17_FLAT_L`; 0 = round shaft →
+    round bore and 2 grubs), and the coil resistance as a check of the
+    variant (≈ 2.5 Ω).
+- **Mitigations if the hose still needs more torque**, in order:
   1. Tune the occlusion gap: start loose (2.8 mm) and tighten only until it
      stops slipping against 0.4 m head. The lift is tiny, so full occlusion is
      not needed.
-  2. Run current up to the motor rating. StealthChop torque at < 20 RPM is
-     close to holding torque.
-  3. Use the smaller rotor (already done: r = 27).
-  4. Last resort: a 1:2–1:3 GT2 belt reduction. This costs some noise, but
+  2. Raise the run current towards 1.0 A.
+  3. Last resort: a 1:2–1:3 GT2 belt reduction. This costs some noise, but
      belts are quiet.
-  5. A NEMA 17 motor (≈ R$ 40–60) if all else fails.
 - **Torque test** on the first print (track + rotor only):
   - put a lever arm (e.g. 100 mm) on the rotor hub;
   - push it with a kitchen or luggage scale while a hose full of water sits in
@@ -139,7 +138,7 @@ low), the step rates halve. The chip interpolates to 256 µsteps either way.
 
 | Load | Typical |
 |------|---------|
-| Stepper (run current ~0.4–0.6 A RMS, StealthChop, low speed) | 2–5 W |
+| Stepper (NEMA 17 2.5 Ω, run current 0.6–1.0 A RMS, StealthChop, low speed) | 2–5 W (3.2 W at 0.8 A) |
 | ESP32-C3 with Wi-Fi | 0.2–0.5 W |
 | 2× level sensors | < 0.1 W |
 | **Total** | **< 6 W** (laptop PSU is massively oversized, which is good: cool and silent) |
@@ -158,14 +157,17 @@ low), the step rates halve. The chip interpolates to 256 µsteps either way.
    │  [H sensor] ── high ────┤      │   │  rotor 3×608  │ ← lid,   │
    │                         │      │   │  in U-track   │   4× M3  │
    │  [L sensor] ── low ─────┤      │   └───────────────┘          │
-   │                         │      │   NEMA motor behind,         │
-   │   ┌─ pickup (strainer)  │─────▶│   on rubber dampers          │──▶ elevated drain (+40 cm)
+   │                         │      │   NEMA 17 below, in the     │
+   │   ┌─ pickup (sump)      │─────▶│   skirt; box at the back     │──▶ elevated drain (+40 cm)
    └───┴─────────────────────┘ hose └──────────────────────────────┘
                          one continuous 4×7 silicone hose ──────────────────────▶
 ```
 
-- The **pickup is at the bottom of the reservoir**, behind a coarse strainer
-  that stops algae flakes and debris.
+- The **pickup is at the bottom of the reservoir**: the hose end, cut at 45°,
+  stands in a small sump at the lowest point of a conical floor. **No
+  strainer** (decided 2026-12-20): it would clog with algae. Instead the
+  reservoir is **emptied and left to dry** whenever the AC has been off for a
+  while in daytime (§6.3, dry-out), so algae do not get standing water.
 - **Decided:** the 4×7 silicone hose is **one continuous piece** from the
   pickup, through the pump track, all the way to the elevated drain. It has no
   joints that can leak inside the wall, and replacing the hose is one job.
@@ -174,9 +176,10 @@ low), the step rates halve. The chip interpolates to 256 µsteps either way.
 - The sensors are **non-contact capacitive** and read *through* the reservoir
   wall. Nothing gets wet, algae cannot foul them, and they mount with 2× M3 on
   the outside.
-- Reservoir and pump head can be **one assembly** (pump head bolted to the
-  reservoir side) or two separate blocks joined only by the hose. The choice
-  depends on the shape of the wall recess (Q10).
+- **Two blocks joined by the hose and the sensor cable**: the reservoir, and
+  the pump **brick** (pump head, motor skirt and electronics box, §4.8). Both
+  **sit loose** in the recess, the way the Masterflow does today: nothing is
+  screwed to the wall.
 
 ### 4.2 Pump head
 
@@ -195,12 +198,15 @@ low), the step rates halve. The chip interpolates to 256 µsteps either way.
 - **Rotor-to-motor interface**: the hub is part of the **lower rotor disc**,
   with two variants generated from the same script. Changing the motor means
   reprinting only this one part (~20 g).
-  - **`rotor_lower_stock`**: a Ø17.1 bore that slides over the existing
-    Ø16.8 × 11 mm hub on the motor shaft. It is held by **2 radial M3 grub
-    screws** with captive nuts, so nothing has to come off the motor.
-  - **`rotor_lower_nema17`**: a Ø5 D-shaft bore with 1 grub screw on the flat.
-  - The grub screws are reached through a Ø4 access hole in the -y wall: turn
-    the rotor until a screw faces it.
+  - **`rotor_lower_nema17`** (in use): a Ø5.2 bore, **D-shaped over the
+    shaft's flat** (15 mm from the tip, [TBC]) and round below it, so a
+    shorter flat still slides in. The D takes the torque; **1 M3 × 12 grub
+    screw** with a captive nut presses on the flat and sets the height. With
+    a round shaft (`NEMA17_FLAT_L = 0`) the bore is round, with 2 grubs.
+  - `rotor_lower_stock` (unused): a Ø17.1 bore over the old motor's
+    Ø16.8 × 11 hub, 2 grubs.
+  - The grub screw is reached through a Ø4 access hole in the -y wall: turn
+    the shaft's flat towards it.
 - **Track**: a U-shaped track printed into the base, with about 180° plus
   2× 30° of wrap.
   - Track inner radius = roller outer radius + occlusion gap.
@@ -216,16 +222,18 @@ low), the step rates halve. The chip interpolates to 256 µsteps either way.
   the rotor, so the motor shaft is not cantilevered. **Decided: 4× M3 screws
   into heat-set inserts.**
 - **Motor mount**:
-  - **31 mm square hole pattern**, M3 **[TBC thread]**, which fits both the
-    current motor and a NEMA 17;
+  - **31 mm square hole pattern**, 4 × M3 × 8 from inside the pump (3 mm into
+    the motor's 4.5 mm threads: not longer);
   - a centring pocket of **Ø23 × 2.5 mm**, which is generous: it clears the
     usual Ø22 pilot boss without needing its exact size;
   - the motor body pocket is sized for 42.3 mm.
 
-  The NEMA face mounts on a **rubber NEMA 17 vibration damper** (or TPU
-  grommets) so step vibration does not reach the wall. This
-  matters even more because the unit lives *inside the wall*, and the wall
-  cavity acts as a sounding board.
+  The motor is bolted **rigidly** to the base. A rubber NEMA damper between
+  them (the earlier plan) would let the rotor move against the track with
+  every step and change the occlusion gap. Vibration is stopped one level
+  out instead: the whole brick stands on **TPU feet** (§4.8). That matters
+  because the unit lives *inside the wall*, and the wall cavity acts as a
+  sounding board.
 
 ### 4.3 Reservoir (new, printed)
 
@@ -236,7 +244,7 @@ low), the step rates halve. The chip interpolates to 256 µsteps either way.
 - Sensor faces need **flat walls about 2 mm thick**.
   - Mount L and H on **different faces**, or **offset sideways**. Each sensor is
     24 mm tall, so they cannot be stacked closer than that on the same line.
-- The floor is flat with no sump; a sump would cost overflow height. The pickup is a strainer cage in the corner nearest the pump (section 4.7).
+- **The floor drains to the pickup**: a 2° cone rises from a Ø11 × 1.5 mm sump under the hose end, so the dry-out (§6.3) can empty the box. It costs no overflow height: the cone only fills the zone below L (77 → 60 mL), and H and the rim are unchanged (section 4.7).
 - **Overflow margin is critical.** There is no hardware AC cut-off for now, only
   an HA notification plus a future HA automation, and an overflow would spill
   *inside the wall*. Keep as much volume as possible **above H**. Consider a
@@ -335,32 +343,79 @@ If the space is tight, the options are:
   flat 3 mm plate with no lip, so it prints flat with its collars up. It is
   located and held by 4× M3 into heat-set inserts in the inside corner
   columns.
-- **Outside size**: sensor bosses and clips add ~9.5 mm on the -y and +x
-  faces, so the overall size is about 94 × 85 × 53 mm including the lid
-  collars.
+- **Outside size**: the sensors add 7.1 mm on the -y and +x faces, so the
+  overall size is about 94 × 85 × 53 mm including the lid collars.
 - **Pickup**: the silicone hose comes **down through a grip collar in the
-  lid** (Ø6.8 on a 7 mm hose). It plugs into a **printed strainer cage**
-  (Ø16 × 14, 6 slots of 1.5 mm, open at floor level) that sits in a locator
-  ring in the (+x, -y) corner, nearest the pump.
+  lid** (Ø6.8 on a 7 mm hose). Its end is **cut at 45°** and stands in a
+  **sump** (Ø11 × 1.5 mm) in the (+x, -y) corner, nearest the pump. The
+  45° cut keeps it from sealing on the sump bottom.
+  - **Floor**: a cone, **3.5 % (2°)** up from the sump, ~3 mm high at the far
+    corner, printed as part of the body. Everything drains to the sump; the
+    sump itself holds 0.14 mL.
+  - **No strainer** (removed 2026-12-20): it would clog with algae.
   - There is **no fitting below the water line, so there is no leak path**.
 - **AC inlet**: a Ø20 hole with an 8 mm collar in the lid. The AC drain hose
   just drops in (Q14).
 - **Vent**: Ø3 in the lid.
 - **Sensors**:
-  - **L on the -y wall, H on the +x wall**, each pressed flat against the
-    2 mm wall by a **printed clip**;
-  - each clip has 2× M3 screws into heat-set inserts in **blind** bosses, so
-    the wall is not pierced;
-  - the clips have vertical slots for **±5 mm of trip-height adjustment**;
-  - the trip lines are at **13 mm (L)** and **24 mm (H)** above the inside
-    floor.
+  - **L on the -y wall, H on the +x wall**, screwed on by **their own ears**
+    (Q18, 2026-12-20). The sensor is 13.8 × 22.1 × 7.1 mm; its ears (1.4 mm,
+    Ø3.5 holes at 21 mm) are flush with the **sensing face**, so screwing
+    them to the wall also holds the sensing face flat on it. No clip.
+  - 2× M3 × 6 per sensor into heat-set inserts pressed in **from outside**,
+    in blind teardrop bosses inside the wall: 2 mm of plastic between each
+    insert and the water, so the wall is not pierced. The bosses print
+    without support and stay above the floor.
+  - **No height adjustment**: the trip lines, **13 mm (L)** and **24 mm (H)**
+    above the inside floor, are fixed by `SENSOR_SENSE_FROM_BOTTOM`. **Do
+    the cup test before printing the reservoir** and set it (Q15).
 - **Volumes**, computed from the model:
 
 | Zone | Volume | Meaning |
 |------|--------|---------|
-| floor → L | 77 mL | always wet. It is renewed continuously by the inflow, but it is the algae zone, so clean it periodically |
+| floor → L | **60 mL** (77 with the old flat floor) | wet while the AC runs. IDLE leaves ~25 mL of it at night (no gurgle); the **dry-out** pumps it out in daytime (§6.3) |
 | L → H | **65 mL** | the measuring cup: a half cycle takes 13 min at 1.5 L/h, 20 min at 1 L/h, 39 min at 0.5 L/h (±20 % offset) |
 | H → lid | **81 mL** | **overflow margin ≈ 3.2 min at 1.5 L/h with a dead pump** → `T_fail` must be short, and a taller box helps if the recess allows |
+
+### 4.8 The brick: skirt, feet and cables (2026-12-20)
+
+The pump head, motor and electronics box form **one block, 104 × 121 × 87 mm
+plus 3 mm feet**, with a flat bottom. It **sits loose** in the recess, the way
+the Masterflow does today.
+
+- **Skirt** (`pump_skirt`, printed deck-down, no supports): an open-bottom
+  shell under the base, as wide as the electronics box (103.8 × 86 mm) and
+  down to z = −43 (motor bottom −40).
+  - Its **deck** lies under the base plate. A 48 mm square opening lets the
+    motor through; **4 × M3 × 10 go up through the deck into heat-set
+    inserts in the base's corners**, driven from below through the open
+    bottom with a long 2.5 mm hex key.
+  - **Cooling:** the motor dissipates ~3 W. The open bottom plus 6 vent slots
+    high on each ±x wall make a chimney.
+  - **Leaks:** the pump floor's drain hole continues through the deck, so a
+    burst hose drains to the floor beside the motor, away from the
+    electronics.
+- **Electronics box**: same width, from the pump lid down to the same floor
+  (86.7 mm). The board stays at the top; **21.8 mm under it** are for
+  cables.
+  - It is fixed by **4 × M3 × 8**: 2 into the pump's back wall (as before) and
+    2 into bosses on the skirt's back wall.
+  - **Motor cable:** it never leaves the brick. It goes from the motor's PH-6
+    connector (facing +y) through **aligned slots in the skirt's and the
+    box's back walls** (16 × 7 mm, a PH-6 plug passes) and up the right side
+    to J2.
+  - **PSU and sensor cables** come up **through the floor** (Ø6.5 holes,
+    right and left). Each is held by a zip tie to a post beside its hole and
+    runs up the side gap to J1 / J3. USB-C also opens in the floor, under the
+    ESP32.
+  - Nothing opens upwards or sideways. The lid-screw pillars moved to the top
+    and to the space under the board, so the side gaps stay free for the
+    wires.
+- **Feet**: **4 TPU feet** (Ø12 × 3 mm pad, press-fit peg), 2 under the
+  skirt's front corners and 2 under the box's lid-side corners. They are the
+  vibration break between the brick and the wall.
+- **Mounting ears** on the base were removed. With the brick sitting loose,
+  nothing is screwed into the recess.
 
 ## 5. Electronics
 
@@ -504,7 +559,8 @@ DRAIN  : q_p = k_hi · q̂_in   (k_hi ≈ 1.25)  level falls  H→L in t_down
 | **Emergency** | H still continuously wet `t_drain_s` after the boost | **full speed** (`q_emerg_mlh`, 12 L/h, fast ramp) until L dry, then FILL. The fall measurement is blended into q̂ like any other, and the fast ramp is held 30 s so the speed drops at once; HA event `emergency` |
 | **Pump failure** (hose burst or slipped, motor stall, clog) | still H wet `t_fail_s` (45 s) **at full speed** | **ALARM → HA `problem` binary sensor ON** (+ local buzzer). Cleared when H dries. Future: HA automation turns the LG AC off |
 | Inflow dropped | in FILL, **L dries again** after it had been wet (so q_in < k_lo·q̂) | q̂ := k_lo·q̂ |
-| AC switched off | in FILL with L dry: **50 mL pumped** (`v_below_l_ml`, of the 77 mL below L) or `t_idle_s` (10 min), whichever first | **stop the motor** (IDLE, avoids drawing air and gurgling); q̂ ×0.7 (`idle_factor`); restart at k_lo·q̂ when L is wet again |
+| AC switched off | in FILL with L dry: **35 mL pumped** (`v_below_l_ml`, of the 60 mL below L) or `t_idle_s` (10 min), whichever first | **stop the motor** (IDLE, avoids drawing air and gurgling); q̂ ×0.7 (`idle_factor`); restart at k_lo·q̂ when L is wet again |
+| **AC off for a while: dry-out** (2026-12-20) | IDLE for `t_dry_delay_s` (1 h) **outside the night window** | **DRY**: pump `v_dry_ml` (60 mL, more than is left, so the end is air) at `q_dry_mlh` (1.5 L/h), ~2.5 min, then IDLE. The reservoir is left **empty to dry**, so algae get no standing water. Once per dry spell (until L is wet again). The air gurgles at the end, so DRY waits for the night window to end and gives up if it starts. If L gets wet during DRY, the AC is back → FILL. q̂ untouched. `v_dry_ml` = 0 turns it off |
 | Sensor fault | L dry + H wet for `t_sensor_fault_s` (30 s) | alarm. **Latched** until L is seen wet again (a stuck-dry L would otherwise clear it every time H dries). Meanwhile only H is trusted: `q_safe_mlh` (3 L/h) while H is wet, else q̂ |
 | Driver fault | TMC2209 UART reports overtemperature, short or open load | alarm |
 | Lost Wi-Fi / MQTT | — | the control loop is **fully local** and never depends on the network; it reconnects in the background |
@@ -800,11 +856,14 @@ the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
 
 1. TMC2209 **StealthChop**, 256 µstep interpolation, and the lowest run current
    that still reliably occludes the hose (tune this).
-2. Motor on **rubber dampers**, and the whole unit on soft (TPU) feet. Nothing
-   rigid touches the wall, because the recess acts as a resonator.
+2. The motor is rigid on the pump (the occlusion gap needs that), and the
+   whole brick stands on soft **TPU feet**. Nothing rigid touches the wall,
+   because the recess acts as a resonator.
 3. No speed jumps: use ramps, and step timing without jitter.
-4. **No air in the line**, because air is what gurgles. The pickup must always
-   be submerged, and the pump stops when L is dry.
+4. **No air in the line**, because air is what gurgles. The pickup stays
+   submerged in normal operation, and the pump stops (IDLE) with water still
+   below L. The only exception is the **daytime dry-out**, which pumps air on
+   purpose for a minute or two and never runs in the night window.
 5. At the drain end, terminate the hose **below the water line** of the drain
    trap or pipe, or let it run down the pipe wall, so it doesn't drip audibly.
 6. Smooth rollers: 608 bearings, lightly oiled, and a track surface printed
@@ -820,8 +879,10 @@ the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
 - **Access**: the unit sits in the wall behind the AC. How we get to it (remove
   the AC unit? a cover?) decides whether it needs to slide out as one block on
   its hoses and cables → Q10.
-- Optional: a periodic dose of a chlorine tablet or vinegar in the AC drain
-  pan to reduce algae.
+- **Algae**: the daytime dry-out (§6.3) leaves the reservoir empty whenever
+  the AC is off, which is the main defence. Without a strainer, nothing
+  clogs. Optional: a periodic dose of a chlorine tablet or vinegar in the AC
+  drain pan.
 - Spares to keep: 4×7 silicone hose (enough length for the full run to the
   drain), 608 bearings (we have 6 spare).
 
@@ -830,7 +891,7 @@ the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
 - Printer: Bambu Lab (Bambu Studio found on this PC) **[TBC]**.
 - Material: **PETG** (or ASA). Avoid PLA, because a warm, humid spot creeps it
   and it would deform the track. Print the reservoir in **black or dark** for
-  algae, and **TPU** for the damper and feet if no commercial damper is used.
+  algae, and **TPU** for the 4 feet.
 - Hardware: M3 heat-set inserts, M3 screws, M8 or M4 roller axles, M3 grub
   screw.
 
@@ -876,7 +937,9 @@ the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
   - Heat-set insert hole sizes (M3 Ø4.0 × 6, M4 Ø5.6 × 5): check the brand of
     the inserts.
   - `SENSOR_SENSE_FROM_BOTTOM` = 12: where the sensor's trip line actually is.
-    The clip slots give ±5 mm of adjustment anyway.
+    **Must be measured before the reservoir is printed** (no adjustment since
+    the clips went). Also `SENSOR_HOLE_Z` = 12 (ear holes above the body's
+    bottom edge, read off the drawing).
 
 ## 11. Open questions
 
@@ -893,13 +956,17 @@ the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
 | Q13a | MQTT/HA code | **Written new** for this project (no existing code to reuse). Deferred, not now |
 | Q3 | PSU | **19 V, 2.1 A**, brick 90 × 37 × 26 mm → MP1584 buck, SMBJ22A TVS, 1 A fuse |
 | Q6 | Bearings | **608 confirmed** (22 × 7 × 8 mm), 10 pcs |
+| Q1 | Motor | **NEMA 17 42HS40-1204** (1.2 A, 0.45 N·m, 40 mm), bought 2026-12-20; the old one was unipolar. Data in `motor/README.md`. On arrival: shaft flat length, coil resistance |
+| Q16 | Strainer | **None** (2026-12-20): it would clog with algae. Conical floor to a sump, and a daytime dry-out instead |
+| Q17 | Fixing in the recess | **Sits loose**, like the Masterflow, on 4 TPU feet (2026-12-20) |
+| Q18 | Sensor mounting | **By the sensor's own ears** (user's measurements, 2026-12-20): ears on the sensing face, 1.4 mm, Ø3.5 at 21 mm, body 13.8 × 22.1 × 7.1. M3 × 6 into blind inserts; the clip is gone (§4.7) |
 | Q10a | Reservoir envelope | Baseline = the Masterflow **square reservoir**, ≈ 87 × ~78 × 42 (48.5 with spigot) mm. The wall stays closed for now |
 
 ### Still open (needs measuring — parts are not at hand yet)
 
 | # | Question | Why it matters |
 |---|----------|----------------|
-| Q1 | **Motor** (frame 38 × 38, body 33 mm, holes 31 mm square, hub Ø16.8 × 11 with set screw, **no rating label**; all measured). Still useful: **coil resistance** (to estimate rated current), mount screw thread (M3?), pilot boss Ø | VREF setting; the CAD uses clearances meanwhile |
+| Q15 | **Sensor trip height**: in the cup test, at what height above the sensor body's bottom edge does it switch? And the ear holes' height above that edge (12 mm assumed from the drawing) | Sets `SENSOR_SENSE_FROM_BOTTOM` / `SENSOR_HOLE_Z`. Needed **before printing the reservoir**: the ear mounting has no height adjustment |
 | Q2 | **Sensor**: ~~output variant~~ **answered 2026-12-18: output high = dry, low = wet (push-pull or PNP-NC), works at 5 V; no pull-up needed**. Still open: supply range, model number on the label, wire colours (red / yellow / black) against the drawing, caliper check of the drawing | Wall thickness |
 | Q10 | **Wall recess** (deferred, the wall is not being opened now): W × H × D, where the AC drain hose enters, where the drain outlet is, how it is accessed for maintenance, and whether a **taller reservoir** fits | Final envelope, overflow margin, pump head placement |
 | Q11 | **TMC2209 module** (16-pin StepStick with micropot, known). Still needed: the pin labels printed on it (is it `PDN`/`UART` or `RX`/`TX`?), any extra pins on top (DIAG/INDEX), the brand/version printed on it, and the sense resistor marking (R100/R110) | VREF formula, phase 2 UART wiring, DIAG availability |
@@ -932,3 +999,9 @@ the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
 | 2026-12-18 | 0.17 | **Buck module corrected**: 21 × 16.7 mm, top view IN on the left and OUT on the right (+ on top), IN+ level with OUT+, IN+ to OUT+ 7 steps, IN+ to IN− 5 steps, OUT+ to OUT− 6 steps (was modelled as 8 × 7 holes with OUT left). Turned 90° anticlockwise: + pins on column I (IN+ I10, OUT+ I17), IN− on GND line M, OUT− on GND line N; OUT+ bridged to line G at G17–H17. VM wire now L10→Y9, GND wire F5→N5 |
 | 2026-12-18 | 0.18 | **Firmware first run on a bare C3 SuperMini** (USB only): MCUboot boots and chain-loads the signed app; settings, portal, Wi-Fi, NTP, MQTT and HA discovery (61 entities) work against the house broker. Two C3-only fixes in the board config: Wi-Fi TX power 20 → 10 dBm (the SuperMini's portal AP was invisible at 20) and a larger socket budget (`ZVFS_POLL_MAX` 4 → 8, contexts 6 → 12), without which the portal's DHCP server and telnet never started. Open bug: `Restart 1` crashes during the NVS write in `save_now()`, and the watchdog recovers it (firmware/README.md, "Known bug") |
 | 2026-12-18 | 0.19 | **Sensor output decided (Q2, partly)**: bench test on the bare C3 (sensor at 5 V, 10 k series, 20 k to GND, no pull-up, taped to a cup) reads high when dry and low when wet, cleanly both ways. Push-pull or PNP-NC, not NPN. The NPN pull-ups RPL and RPH (2.2 k) are removed from the board and the BOM; §5.3 and electronics.md §6 updated. Firmware unchanged (`GPIO_ACTIVE_LOW` is right) |
+| 2026-12-20 | 0.20 | **Motor: NEMA 17 42HS40-1204** (the old one was unipolar). 1.2 A, 0.45 N·m, Ø5 × 24 shaft; start at 0.8 A RMS (VREF 1.13 V). CAD switched to the `nema17` rotor: the D-bore covers only the flat's length (15 mm, TBC), 1 M3 × 12 grub; new checks that the shaft clears the upper disc and the axles. Datasheet in `motor/` |
+| 2026-12-20 | 0.20 | **The brick** (§4.8): an open-bottom skirt under the pump base hides the motor (4 × M3 × 10 into the base, vent slots), the electronics box grows down to the same floor and gets 2 more screws into the skirt, the motor cable goes inside through aligned back-wall slots, PSU and sensor cables come in through the floor with zip-tie posts, 4 TPU feet. Mounting ears and the motor damper dropped: the brick sits loose like the Masterflow |
+| 2026-12-20 | 0.20 | **No strainer; a daytime dry-out instead.** Conical floor (2°) to a Ø11 × 1.5 sump under the 45°-cut hose end: below L 77 → 60 mL, L→H and H→lid unchanged. Firmware: new state `dry` (§6.3) with `v_dry_ml`, `q_dry_mlh`, `t_dry_delay_s`; `v_below_l_ml` 50 → 35 to keep the night IDLE clear of air. 3 new ztests (dries by day, waits for the day, AC back mid-dry); dead pump still alarms 20 s before the overflow at 1.5 L/h |
+| 2026-12-20 | 0.20 | **Sensors screwed on by their own ears** (Q18): the ears are on the sensing face, so they hold it flat on the wall. Clip removed; 2 blind inserts per sensor from outside, in teardrop bosses inside the wall. No height adjustment left: the trip height (Q15) is needed before printing the reservoir |
+| 2026-12-20 | 0.20 | **The pump head printed before the redesign is reused** (cad/README.md): track inserts, upper rotor, sleeves and lid are unchanged; the base gets the 4 skirt inserts drilled by hand (the skirt is the drill guide), ears optional; the lower rotor is reprinted only if the old one does not fit the NEMA 17 shaft |
+| 2026-12-18 | 0.19 | **Schematic** (`cad/schematic.py` → `docs/electronics/schematic.pdf`/`.png`), drawn from the board netlist and checked against it: same parts, same nets, every wire on its own net, each net one piece. Built by `cad/build.sh electronics` |

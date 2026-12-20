@@ -33,6 +33,7 @@ enum ctl_state {
 	CTL_DRAIN,        /* q = k_hi * q̂, the level falls towards L */
 	CTL_EMERGENCY,    /* full speed until L is dry */
 	CTL_SENSOR_FAULT, /* L dry + H wet: latched until L is seen wet again */
+	CTL_DRY,          /* AC off for a while, daytime: pump the reservoir empty */
 	CTL_STATE_COUNT,
 };
 
@@ -63,8 +64,11 @@ struct ctl_params {
 	int32_t max_boosts;       /* boosts in one DRAIN before EMERGENCY */
 	int32_t t_drain_s;        /* H wet this long in DRAIN -> boost */
 	int32_t t_fail_s;         /* H wet this long in EMERGENCY -> problem */
-	int32_t v_below_l_ml;     /* pumped with L dry in FILL -> IDLE (77 mL below L) */
+	int32_t v_below_l_ml;     /* pumped with L dry in FILL -> IDLE (60 mL below L) */
 	int32_t t_idle_s;         /* L dry this long in FILL -> IDLE */
+	int32_t v_dry_ml;         /* DRY pumps this much (air included), 0 = no dry-out */
+	int32_t q_dry_mlh;        /* DRY flow */
+	int32_t t_dry_delay_s;    /* IDLE this long (outside the night window) -> DRY */
 	int32_t t_sensor_fault_s; /* L dry + H wet this long -> SENSOR_FAULT */
 };
 
@@ -74,7 +78,7 @@ struct ctl_in {
 	bool low_is_wet;     /* debounced L sensor */
 	bool high_is_wet;    /* debounced H sensor */
 	int64_t pumped_ul;   /* volume moved by the motor since boot (monotonic) */
-	bool night_active;   /* the night cap applies now */
+	bool night_active;   /* the night window: night cap, and no dry-out */
 };
 
 /* What the controller asks for. */
@@ -112,6 +116,9 @@ struct ctl {
 	int64_t t_low_dry_ms;       /* L became dry (valid while L is dry) */
 	int64_t pumped_low_dry_ul;  /* pumped volume when L became dry */
 	int64_t t_implausible_ms;   /* L dry + H wet since; -1 = sensors agree */
+	bool dried;                 /* dry-out done since L was last wet */
+	int64_t pumped_dry_ul;      /* pumped volume when DRY started */
+	int64_t pumped_now_ul;      /* pumped volume at the current step (for enter()) */
 	struct ctl_ref rise;        /* set on the L wet edge in FILL */
 	struct ctl_ref fall;        /* set on the H dry edge in DRAIN/EMERGENCY */
 };

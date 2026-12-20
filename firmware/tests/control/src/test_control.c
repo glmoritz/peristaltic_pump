@@ -21,10 +21,10 @@
 #define CYCLE_MS     CONFIG_PUMP_CYCLE_MS
 #define HOUR_MS      ((int64_t)3600 * 1000)
 
-/* Reservoir, uL above the floor. */
-#define V_L_TRIP_UL  ((int64_t)77 * 1000)
-#define V_H_TRIP_UL  ((int64_t)(77 + 65) * 1000)
-#define V_LID_UL     ((int64_t)(77 + 65 + 81) * 1000)
+/* Reservoir, uL above the floor (conical floor, 2026-12-20). */
+#define V_L_TRIP_UL  ((int64_t)60 * 1000)
+#define V_H_TRIP_UL  ((int64_t)(60 + 65) * 1000)
+#define V_LID_UL     ((int64_t)(60 + 65 + 81) * 1000)
 #define V_AIR_UL     ((int64_t)5 * 1000)
 #define HYST_UL      ((int64_t)3 * 1000)
 
@@ -46,15 +46,17 @@ struct plant {
 	int64_t real_rem;       /* remainder of the real outflow division */
 	int64_t in_rem;         /* remainder of the inflow division */
 	bool dead;              /* hose slipped: motor turns, no water moves */
+	int64_t drying_until_ms; /* DRY (and its ramp-down) may pump air until then */
+	struct ctl_out out;     /* last command: kept across run() calls */
 	bool low_stuck_dry;     /* L sensor broken */
 	struct sensor low, high;
 };
 
 struct stats {
 	int64_t v_min_ul, v_max_ul;
-	bool overflow, air;
+	bool overflow, air;     /* air: drawn outside a dry-out, which is the gurgle we avoid */
 	int64_t t_overflow_ms, t_problem_ms, t_emergency_ms;
-	int emergencies, problems, measurements;
+	int emergencies, problems, measurements, dry_outs;
 };
 
 typedef int32_t (*inflow_fn)(int64_t t_ms);
@@ -80,7 +82,7 @@ static void sensor_update(struct sensor *s, int64_t v_ul, int64_t trip_ul, int64
 static void run(struct plant *pl, struct ctl *c, struct stats *st, inflow_fn inflow,
 		int64_t t0, int64_t t1, bool night)
 {
-	struct ctl_out out = {0};
+	struct ctl_out out = pl->out;
 
 	for (int64_t t = t0; t < t1; t += CYCLE_MS) {
 		/* Motor ramp towards the command, as pump.c does. */
@@ -111,7 +113,10 @@ static void run(struct plant *pl, struct ctl *c, struct stats *st, inflow_fn inf
 		pl->in_rem %= 3600;
 		pl->volume_ul = MAX(pl->volume_ul + in_ul - real_ul, 0);
 
-		if ((pl->volume_ul < V_AIR_UL) && (real_ul > 0)) {
+		if (c->state == CTL_DRY) {
+			pl->drying_until_ms = t + 60000; /* ramp-down after DRY ends */
+		}
+		if ((pl->volume_ul < V_AIR_UL) && (real_ul > 0) && (t > pl->drying_until_ms)) {
 			st->air = true;
 		}
 		if ((pl->volume_ul > V_LID_UL) && !st->overflow) {
@@ -137,6 +142,9 @@ static void run(struct plant *pl, struct ctl *c, struct stats *st, inflow_fn inf
 		if ((c->events & CTL_EV_MEASURED) != 0u) {
 			st->measurements++;
 		}
+		if (((c->events & CTL_EV_STATE) != 0u) && (c->state == CTL_DRY)) {
+			st->dry_outs++;
+		}
 		if ((c->events & CTL_EV_EMERGENCY) != 0u) {
 			st->emergencies++;
 			if (st->t_emergency_ms < 0) {
@@ -151,6 +159,7 @@ static void run(struct plant *pl, struct ctl *c, struct stats *st, inflow_fn inf
 		}
 		c->events = 0u;
 	}
+	pl->out = out;
 }
 
 static void setup(struct plant *pl, struct ctl *c, struct stats *st, int32_t v0_ml,
@@ -205,6 +214,12 @@ static int32_t in_wavy(int64_t t)
 	const fix16_t angle = fix16_mul(fix16_mul(fix16_pi, fix16_from_int(2)), phase);
 
 	return 1000 + (int32_t)fix16_to_int(fix16_mul(fix16_from_int(600), fix16_sin(angle)));
+}
+
+/* AC on 6 h at 1 L/h, then off. */
+static int32_t in_on_off(int64_t t)
+{
+	return (t < 6 * HOUR_MS) ? 1000 : 0;
 }
 
 /* q̂ settles on q_in / efficiency: the firmware counts what it believes it pumps. */
@@ -328,6 +343,93 @@ ZTEST(control, test_night_cap)
 	zassert_equal(st.problems, 0, "problem raised");
 	zassert_true(st.emergencies <= 1, "%d emergencies: the cap fights the inflow",
 		     st.emergencies);
+}
+
+/* The AC goes off in daytime: IDLE stops before air, then DRY empties the box once. */
+ZTEST(control, test_dry_out)
+{
+	struct plant pl;
+	struct ctl c;
+	struct stats st;
+
+	setup(&pl, &c, &st, 100, 1000);
+	run(&pl, &c, &st, in_on_off, 0, 6 * HOUR_MS, false);
+	run(&pl, &c, &st, in_on_off, 6 * HOUR_MS, 7 * HOUR_MS, false);
+	const int64_t v_idle_ul = pl.volume_ul;
+
+	run(&pl, &c, &st, in_on_off, 7 * HOUR_MS, 12 * HOUR_MS, false);
+
+	TC_PRINT("dry-out: %lld mL left after IDLE, %lld mL after DRY, %d dry-outs, state %s\n",
+		 v_idle_ul / 1000, pl.volume_ul / 1000, st.dry_outs, ctl_state_name(c.state));
+	zassert_false(st.overflow || st.air, "overflow, or air outside the dry-out");
+	zassert_true(v_idle_ul > V_AIR_UL + 10000, "IDLE left only %lld uL", v_idle_ul);
+	zassert_true(pl.volume_ul < V_AIR_UL, "not dried: %lld uL left", pl.volume_ul);
+	zassert_equal(st.dry_outs, 1, "%d dry-outs in one dry spell", st.dry_outs);
+	zassert_equal(c.state, CTL_IDLE, "state %s", ctl_state_name(c.state));
+	zassert_equal(pl.motor_mlh, 0, "motor still running");
+}
+
+/* The AC goes off at night: no dry-out (no gurgle) until the night window ends. */
+ZTEST(control, test_dry_out_waits_for_day)
+{
+	struct plant pl;
+	struct ctl c;
+	struct stats st;
+
+	setup(&pl, &c, &st, 100, 1000);
+	run(&pl, &c, &st, in_on_off, 0, 6 * HOUR_MS, false);
+	run(&pl, &c, &st, in_on_off, 6 * HOUR_MS, 12 * HOUR_MS, true);   /* night */
+	const int64_t v_night_ul = pl.volume_ul;
+	const int night_dry_outs = st.dry_outs;
+
+	run(&pl, &c, &st, in_on_off, 12 * HOUR_MS, 13 * HOUR_MS, false); /* morning */
+
+	TC_PRINT("night: %lld mL kept, %d dry-outs; morning: %lld mL left, %d dry-outs\n",
+		 v_night_ul / 1000, night_dry_outs, pl.volume_ul / 1000, st.dry_outs);
+	zassert_false(st.overflow || st.air, "overflow, or air outside the dry-out");
+	zassert_equal(night_dry_outs, 0, "dried out at night");
+	zassert_true(v_night_ul > V_AIR_UL + 10000, "night left only %lld uL", v_night_ul);
+	zassert_true(pl.volume_ul < V_AIR_UL, "not dried in the morning: %lld uL", pl.volume_ul);
+}
+
+static bool ac_back;
+
+static int32_t in_back(int64_t t)
+{
+	return ((t < 6 * HOUR_MS) || ac_back) ? 1000 : 0;
+}
+
+/* The AC comes back during the dry-out: back to the normal loop, no harm. */
+ZTEST(control, test_dry_out_interrupted)
+{
+	struct plant pl;
+	struct ctl c;
+	struct stats st;
+	int64_t t = 0;
+
+	ac_back = false;
+	setup(&pl, &c, &st, 100, 1000);
+	run(&pl, &c, &st, in_back, 0, 6 * HOUR_MS, false);
+	t = 6 * HOUR_MS;
+	while ((c.state != CTL_DRY) && (t < 12 * HOUR_MS)) {
+		run(&pl, &c, &st, in_back, t, t + CYCLE_MS, false);
+		t += CYCLE_MS;
+	}
+	zassert_equal(c.state, CTL_DRY, "no dry-out started");
+	run(&pl, &c, &st, in_back, t, t + 30000, false);  /* 30 s into the dry-out */
+	ac_back = true;
+	run(&pl, &c, &st, in_back, t + 30000, t + 6 * HOUR_MS, false);
+
+	const int32_t q = ctl_q_hat_mlh(&c);
+	const int32_t expect = expected_qhat(1000);
+
+	TC_PRINT("AC back during DRY: state %s, q_hat %d (expect ~%d), level %lld..%lld mL\n",
+		 ctl_state_name(c.state), q, expect, st.v_min_ul / 1000, st.v_max_ul / 1000);
+	zassert_false(st.overflow, "overflow");
+	zassert_equal(st.problems, 0, "problem raised");
+	zassert_true((c.state == CTL_FILL) || (c.state == CTL_DRAIN), "state %s",
+		     ctl_state_name(c.state));
+	zassert_within(q, expect, (expect * 15) / 100, "q_hat %d", q);
 }
 
 ZTEST_SUITE(control, NULL, suite_setup, NULL, NULL, NULL);

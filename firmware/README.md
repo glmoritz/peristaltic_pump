@@ -201,10 +201,26 @@ There are only ~81 mL above H before the overflow (about 3 min at
 ### No water: IDLE
 
 In FILL with L dry, the motor stops (**IDLE**) after `v_below_l_ml`
-[50 of the 77 mL below L] has been pumped, or after `t_idle_s` [10 min],
+[35 of the 60 mL below L] has been pumped, or after `t_idle_s` [10 min],
 whichever comes first. That means the AC is off. Stopping avoids drawing air
 and gurgling. q̂ ×= `idle_factor` [0.7], and the pump restarts in FILL when
 L is wet again.
+
+### Then dry it out: DRY
+
+Water left standing grows algae, and there is no strainer (it would clog).
+So once IDLE has lasted `t_dry_delay_s` [1 h] **outside the night window**,
+the pump runs **DRY**: `v_dry_ml` [60 mL, more than is left, so the end is
+air] at `q_dry_mlh` [1.5 L/h], about 2.5 min. The conical floor brings
+everything to the pickup's sump, and the box stays empty and dries until the
+AC runs again.
+
+- The last millilitres gurgle, so DRY waits for the night window (night
+  schedule or `quiet`) to end, and stops if it starts. **Set the night
+  schedule**, or a dry-out can run at any hour.
+- Once per dry spell: L wet again re-arms it.
+- If L gets wet during DRY, the AC is back: FILL as usual. q̂ is not touched.
+- `v_dry_ml 0` turns it off.
 
 The other cases (an impossible sensor pair, the night cap) are in
 [design.md §6.3](../docs/design.md#63-exceptions).
@@ -276,7 +292,7 @@ Tasmota layout; `<t>` is the topic, by default `condpump_<last 3 MAC bytes>`.
 | `tele/<t>/SENSOR` | pump telemetry JSON. Sent on change (at most 1/s), and every `TelePeriod` s |
 | `tele/<t>/STATE` | uptime, RSSI, IP, version, time, every `TelePeriod` s |
 | `stat/<t>/LOW` `HIGH` `PROBLEM` `SFAULT` `HOSE` `MANUAL` `NIGHT` | `ON` / `OFF`, retained, every edge, in order |
-| `stat/<t>/STATE` | `idle` / `fill` / `drain` / `emergency` / `sensor_fault` |
+| `stat/<t>/STATE` | `idle` / `fill` / `drain` / `emergency` / `sensor_fault` / `dry` |
 | `stat/<t>/PARAMS` | all tunables, retained |
 | `stat/<t>/OTA` | firmware versions and update progress, retained |
 | `condpump/firmware` | the release on offer, retained; the pump subscribes |
@@ -320,7 +336,7 @@ uart:~$ cmnd k_lo 0.85
 
 ### Home Assistant
 
-61 entities on one device:
+64 entities on one device (61 before the 3 dry-out tunables):
 
 - **Graphs**: pump flow, commanded flow, rotor speed, condensate inflow (q̂),
   last measured inflow. All have state class `measurement`, so HA keeps
@@ -434,7 +450,7 @@ bench, check:
 ./build-native_sim/zephyr/zephyr.exe -uart_stdinout --flash=sim-flash.bin
 ```
 
-The reservoir has the CAD volumes (77 mL below L, 65 mL L→H, 81 mL above H)
+The reservoir has the CAD volumes (60 mL below L, 65 mL L→H, 81 mL above H)
 and the simulated pump moves 85 % of what the firmware believes, as an
 uncalibrated V_rev would. Try:
 

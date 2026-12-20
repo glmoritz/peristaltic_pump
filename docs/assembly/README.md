@@ -26,45 +26,45 @@ Electronics wiring and the perfboard layout: [../electronics.md](../electronics.
 
 ![Step 2: Pump head: Motor](pages/page_04.png)
 
-### Step 3: Pump head: Rollers — build 3
+### Step 3: Pump head: Skirt and feet
 
-![Step 3: Pump head: Rollers — build 3](pages/page_05.png)
+![Step 3: Pump head: Skirt and feet](pages/page_05.png)
 
-### Step 4: Pump head: Lower rotor inserts
+### Step 4: Pump head: Rollers — build 3
 
-![Step 4: Pump head: Lower rotor inserts](pages/page_06.png)
+![Step 4: Pump head: Rollers — build 3](pages/page_06.png)
 
-### Step 5: Pump head: Rollers on the rotor
+### Step 5: Pump head: Lower rotor inserts
 
-![Step 5: Pump head: Rollers on the rotor](pages/page_07.png)
+![Step 5: Pump head: Lower rotor inserts](pages/page_07.png)
 
-### Step 6: Pump head: Upper rotor
+### Step 6: Pump head: Rollers on the rotor
 
-![Step 6: Pump head: Upper rotor](pages/page_08.png)
+![Step 6: Pump head: Rollers on the rotor](pages/page_08.png)
 
-### Step 7: Pump head: Rotor onto the motor
+### Step 7: Pump head: Upper rotor
 
-![Step 7: Pump head: Rotor onto the motor](pages/page_09.png)
+![Step 7: Pump head: Upper rotor](pages/page_09.png)
 
-### Step 8: Pump head: Track insert
+### Step 8: Pump head: Rotor onto the motor
 
-![Step 8: Pump head: Track insert](pages/page_10.png)
+![Step 8: Pump head: Rotor onto the motor](pages/page_10.png)
 
-### Step 9: Pump head: Hose
+### Step 9: Pump head: Track insert
 
-![Step 9: Pump head: Hose](pages/page_11.png)
+![Step 9: Pump head: Track insert](pages/page_11.png)
 
-### Step 10: Pump head: Lid
+### Step 10: Pump head: Hose
 
-![Step 10: Pump head: Lid](pages/page_12.png)
+![Step 10: Pump head: Hose](pages/page_12.png)
 
-### Step 11: Reservoir: Heat-set inserts
+### Step 11: Pump head: Lid
 
-![Step 11: Reservoir: Heat-set inserts](pages/page_13.png)
+![Step 11: Pump head: Lid](pages/page_13.png)
 
-### Step 12: Reservoir: Strainer
+### Step 12: Reservoir: Heat-set inserts
 
-![Step 12: Reservoir: Strainer](pages/page_14.png)
+![Step 12: Reservoir: Heat-set inserts](pages/page_14.png)
 
 ### Step 13: Reservoir: Level sensors
 

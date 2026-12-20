@@ -30,7 +30,7 @@ comment "Simulated reservoir (cad/reservoir.py, design.md §4.7)"
 
 config PUMP_SIM_V_BELOW_L_ML
 	int "Volume below the L trip line (mL)"
-	default 77
+	default 60
 
 config PUMP_SIM_V_LH_ML
 	int "Volume between the L and H trip lines (mL)"
@@ -455,11 +455,29 @@ config PUMP_DEF_T_FAIL_S
 
 config PUMP_DEF_V_BELOW_L_ML
 	int "v_below_l_ml: pumped with L dry before IDLE (mL)"
-	default 50
+	default 35
+	help
+	  Of the 60 mL below L (conical floor, cad/reservoir.py), so the
+	  pickup never draws air at night. DRY empties the rest by day.
 
 config PUMP_DEF_T_IDLE_S
 	int "t_idle_s: L dry this long in FILL -> IDLE (s)"
 	default 600
+
+config PUMP_DEF_V_DRY_ML
+	int "v_dry_ml: volume pumped by the dry-out, air included; 0 = no dry-out (mL)"
+	default 60
+	help
+	  More than the ~25 mL IDLE leaves below L: the end is air, which a
+	  peristaltic pump moves without harm. Algae need standing water.
+
+config PUMP_DEF_Q_DRY_MLH
+	int "q_dry_mlh: dry-out flow (mL/h)"
+	default 1500
+
+config PUMP_DEF_T_DRY_DELAY_S
+	int "t_dry_delay_s: IDLE this long, outside the night window, before the dry-out (s)"
+	default 3600
 
 config PUMP_DEF_T_SENSOR_FAULT_S
 	int "t_sensor_fault_s: L dry + H wet this long -> fault (s)"

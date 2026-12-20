@@ -157,6 +157,40 @@ PARTS = {
                 body=(X(2) - 0.3, 0.7, X(2) + 0.3, 3.3), h=0.0),
 }
 
+# Builder's component table: ref -> (value, type, how it is fitted, what it does).
+# Written into docs/electronics.md (between markers) and stripboard_tables.md.
+COMPONENTS = {
+    "U1": ("ESP32-C3 SuperMini", "module", "2 × 8-pin female headers, USB-C down", "controller"),
+    "U2": ("buck module, set to 5.0 V", "module, 21 × 16.7 mm", "4 male header pins, turned 90°", "19 V → 5 V"),
+    "U3": ("TMC2209 StepStick + heatsink", "module", "2 × 8-pin female headers, EN/VM at the top",
+           "stepper motor driver"),
+    "J1": ("2-pole", "screw terminal 5.08 mm (KF301)", "wire entry to the right edge", "PSU 19 V in"),
+    "J2": ("4-pole (or 2 × 2-pole)", "screw terminal 5.08 mm (KF301)", "wire entry to the right edge", "motor"),
+    "J3": ("4-pole (or 2 × 2-pole)", "screw terminal 5.08 mm (KF301)", "wire entry to the left edge",
+           "level sensors"),
+    "F1": ("MF-R110 (1.1 A hold, ≥ 30 V)", "PTC resettable fuse, radial, 5.08 mm", "upright",
+           "overcurrent fuse"),
+    "D1": ("1N5819", "Schottky diode 1 A 40 V, axial", "flat along column Z, band (K) on Z9",
+           "reverse-polarity protection"),
+    "D2": ("P6KE24A", "TVS diode, axial", "standing, body on W13, band (K) on X13",
+           "surge clamp; trips F1 if the PSU is reversed"),
+    "C1": ("100 µF 35 V", "electrolytic, low-ESR, Ø6.3 mm, 2.5 mm pitch", "upright, + (long lead) on AB9",
+           "motor supply buffer at the TMC2209"),
+    "R1": ("1 kΩ", "¼ W resistor", "flat, under the ESP32", "ESP32 TX → TMC PDN_UART"),
+    "R2": ("10 kΩ", "¼ W resistor", "flat on a diagonal, under the ESP32",
+           "holds TMC EN high (motor off) while the ESP32 boots"),
+    "RSL": ("10 kΩ", "¼ W resistor", "flat", "sensor L series resistor (protects IO0)"),
+    "RSH": ("10 kΩ", "¼ W resistor", "standing", "sensor H series resistor (protects IO1)"),
+    "RBL": ("20 kΩ (22 kΩ is fine)", "¼ W resistor", "standing", "sensor L to GND: divider, IO0 ≤ 3.3 V"),
+    "RBH": ("20 kΩ (22 kΩ is fine)", "¼ W resistor", "standing", "sensor H to GND: divider, IO1 ≤ 3.3 V"),
+    "CL": ("100 nF (code 104)", "ceramic capacitor, 5.08 mm, ≥ 16 V", "upright", "sensor L noise filter"),
+    "CH": ("100 nF (code 104)", "ceramic capacitor, 5.08 mm, ≥ 16 V", "upright", "sensor H noise filter"),
+    "JP1": ("—", "2-pin male header 2.54 mm + jumper cap", "upright",
+            "ESP32 5 V jumper: pull it when USB is plugged in"),
+    "SW1": ("optional", "panel push button (normally open) on 2 wires", "wires soldered into the pads",
+            "short press: silence the alarm; hold 5 s: Wi-Fi setup portal"),
+}
+
 # Holes drilled out (the copper ring removed), as (c, r).
 CUTS = [
     (26, 2),        # TMC VDD strip | J2 1B pole
@@ -347,6 +381,8 @@ def check(verbose=True):
         na, nb = group_net.get(find((a, 0))), group_net.get(find((b, 0)))
         if na and nb and na != nb:
             split_pairs.append(f"{col_name(a)} ({na}) / {col_name(b)} ({nb})")
+    for p in set(PARTS) ^ set(COMPONENTS):
+        errs.append(f"{p} is in only one of PARTS / COMPONENTS")
     # bodies: no overlap except low parts under socketed modules
     names = list(PARTS)
     for i, a in enumerate(names):
@@ -530,7 +566,10 @@ def draw(mirror):
                 ax.add_patch(Rectangle((u1 - 0.7 if ku > (u0 + u1) / 2 else u0 + 0.1, v0_), 0.6, v1_ - v0_,
                                        fc="#dddddd", ec="none", zorder=7))
             lab_u, lab_v = (u0 + u1) / 2, (v0_ + v1_) / 2
-            if k in ("res", "cap", "diode", "ptc", "pads", "hdr"):
+            if k == "pads":
+                ax.text(u0 - 0.6, lab_v, f"{p}\nbutton\nwires", fontsize=6.0, va="center", ha="right",
+                        zorder=9, weight="bold", bbox=dict(fc="white", ec="none", alpha=0.85, pad=0.3))
+            elif k in ("res", "cap", "diode", "ptc", "hdr"):
                 ax.text(lab_u + 1.1, lab_v + (0.9 if d.get("stand") else 0), p, fontsize=6.3, va="center",
                         ha="left", zorder=9, weight="bold", bbox=dict(fc="white", ec="none", alpha=0.75, pad=0.3))
             elif k == "ecap":
@@ -583,6 +622,15 @@ def draw(mirror):
         ax.text(-9, uv(0, 13)[1], "sensor\ncable →", fontsize=10, ha="center", va="center")
         ax.text(BOARD_W + 9, uv(0, 14)[1], "← PSU", fontsize=10, ha="center", va="center")
         ax.text(BOARD_W + 9, uv(0, 3)[1], "← motor", fontsize=10, ha="center", va="center")
+        # inset: side view of a part standing on end (circles on the drawing)
+        bx, by = -12.5, -10.5
+        ax.plot([bx, bx + 12], [by, by], color="#8a7a4a", lw=3)
+        ax.add_patch(Rectangle((bx + 2.6, by + 0.4), 2.2, 5.2, fc=STYLE["res"], ec="k", lw=0.8))
+        ax.plot([bx + 3.7, bx + 3.7], [by - 1.2, by + 0.4], color="#555", lw=1.2)
+        ax.plot([bx + 3.7, bx + 3.7, bx + 8.7, bx + 8.7], [by + 5.6, by + 7.2, by + 7.2, by - 1.2],
+                color="#555", lw=1.2)
+        ax.text(bx + 6.2, by + 8.6, "circle = standing part\n(side view)", fontsize=6.5, ha="center",
+                va="bottom")
         title = ("COMPONENT SIDE (as installed). Blue = insulated wire links on this side, dotted green = wires on "
                  "the copper side.\nGreyed modules sit on female headers; the low parts drawn under them are "
                  "soldered first. Circles = parts standing on end.")
@@ -603,11 +651,39 @@ def draw(mirror):
     print(f"  drawing -> {os.path.relpath(path, os.path.dirname(HERE))}")
 
 
+def components_table():
+    """Markdown component table: value, type, fitting, holes, role."""
+    out = ["| Ref | Value | Type | Fitting | Holes | What it does |", "|---|---|---|---|---|---|"]
+    for p, (val, typ, fit, role) in COMPONENTS.items():
+        hs = PARTS[p]["pins"]
+        holes = (", ".join(name(h) for h in hs.values()) if len(hs) <= 4
+                 else f"{name(min(hs.values()))}…{name(max(hs.values()))}")
+        if p == "U1":
+            holes = "columns D and J, rows 1–8"
+        elif p == "U3":
+            holes = "columns S and X, rows 2–9"
+        out.append(f"| {p} | {val} | {typ} | {fit} | {holes} | {role} |")
+    return "\n".join(out)
+
+
+def update_doc():
+    """Write the component table into docs/electronics.md between its markers."""
+    path = os.path.join(os.path.dirname(HERE), "docs", "electronics.md")
+    s = open(path).read()
+    a, b = "<!-- components:begin (generated by cad/stripboard.py) -->", "<!-- components:end -->"
+    i, j = s.index(a) + len(a), s.index(b)
+    new = s[:i] + "\n" + components_table() + "\n" + s[j:]
+    if new != s:
+        open(path, "w").write(new)
+        print("  component table -> docs/electronics.md")
+
+
 def tables():
     """Markdown tables for electronics.md: cuts, bridges, links, parts with hole names."""
     pins = pin_holes()
     at = {h: n for n, h in pins.items()}
-    out = ["| # | Drill out the copper at | Separates |", "|---|---|---|"]
+    out = ["## Components", "", components_table(), "", "## Cuts, bridges, wires", "",
+           "| # | Drill out the copper at | Separates |", "|---|---|---|"]
     for k, h in enumerate(sorted(CUTS, key=lambda h: (h[1], h[0])), 1):
         c, r = h
         g0, g1 = strip_of(c)
@@ -636,4 +712,5 @@ if __name__ == "__main__":
         draw(True)
         with open(os.path.join(OUT, "stripboard_tables.md"), "w") as f:
             f.write("<!-- generated by cad/stripboard.py, do not edit -->\n" + tables() + "\n")
+        update_doc()
     sys.exit(0 if ok else 1)

@@ -50,6 +50,9 @@ static struct param_desc descs[] = {
 	C_INT(t_drain_s, "Boost delay", "s", 10, 3600, 1),
 	C_INT(t_fail_s, "Problem delay", "s", 10, 3600, 1),
 	C_INT(t_idle_s, "Idle timeout", "s", 10, 86400, 1),
+	C_INT(v_dry_ml, "Dry-out volume", "mL", 0, 500, 5),
+	C_INT(q_dry_mlh, "Dry-out flow", "mL/h", 100, 10000, 50),
+	C_INT(t_dry_delay_s, "Dry-out delay", "s", 60, 86400, 60),
 	C_INT(t_sensor_fault_s, "Sensor fault delay", "s", 5, 3600, 1),
 	/* Stored in uL, shown in mL: "v_rev_ml 1.7" stores 1700. */
 	{ "v_rev_ml", "Volume per revolution", "mL", &g_par.v_rev_ul, PARAM_INT, 3, 100,

@@ -87,7 +87,10 @@ def save_doc(doc, name):
 
 
 def report(name, shape):
-    bb = shape.BoundBox
+    try:
+        bb = shape.optimalBoundingBox()      # tight: BoundBox is loose around trimmed cones
+    except Exception:
+        bb = shape.BoundBox
     vol_cm3 = shape.Volume / 1000.0
     print(f"  {name:28s} {bb.XLength:6.1f} x {bb.YLength:6.1f} x {bb.ZLength:6.1f} mm"
           f"   {vol_cm3:6.1f} cm3  ~{vol_cm3 * 1.27:5.0f} g PETG solid"

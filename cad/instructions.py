@@ -108,7 +108,7 @@ def main():
     H = P.HOUSING_HALF
     base = pump.make_base()
     motor = pump.make_motor_dummy()
-    rl = pump.make_rotor_lower("stock")
+    rl = pump.make_rotor_lower(P.MOTOR)
     ru = pump.make_rotor_upper()
     sleeve0 = pump.make_axle_sleeve()
     track = pump.make_track_insert(P.OCCLUSION_GAP)
@@ -122,6 +122,14 @@ def main():
                 for sx in (-1, 1)]
     hs = P.MOTOR_HOLE_SPACING / 2
     motor_screws = [L.screw((x, y, P.Z_FLOOR), (0, 0, -1), 3, 8) for x in (-hs, hs) for y in (-hs, hs)]
+    skirt = pump.make_skirt()
+    ins_bottom = [L.heat_insert((x, y, 0), (0, 0, 1), P.INSERT_M3_D, 5.7) for x, y in pump.skirt_screw_xy()]
+    ins_skirt = [L.heat_insert((sx * P.BOX_MOUNT_LOW_X, H, P.BOX_MOUNT_LOW_Z), (0, -1, 0), P.INSERT_M3_D, 5.7)
+                 for sx in (-1, 1)]
+    skirt_screws = [L.screw((x, y, -P.SKIRT_DECK_T), (0, 0, 1), 3, 10) for x, y in pump.skirt_screw_xy()]
+    feet_p = [moved(pump.make_foot(), (x, y, P.SKIRT_Z_BOT)) for x, y in pump.skirt_feet_xy()]
+    skirt_items = [(skirt, GREY)] + [(s, BRASS) for s in ins_bottom + ins_skirt] + \
+                  [(s, STEEL) for s in skirt_screws] + [(f, DARK) for f in feet_p]
     ins_m4 = [L.heat_insert((x, y, P.Z_DISC1_TOP), (0, 0, -1), P.INSERT_M4_D, P.INSERT_M4_L)
               for x, y in roller_pos]
     csk = [L.screw((x, y, P.Z_DISC2_TOP), (0, 0, -1), 4, 25, head_d=8, head_h=1.9, countersunk=True)
@@ -144,40 +152,41 @@ def main():
     rotor_parts_r = [(rotz(s, rot), c) for s, c in rotor_parts]
     z_g = (P.Z_CLAMP_BOT + P.Z_DISC1_BOT) / 2
     grubs = []
-    for a in (0 + rot, 90 + rot):
+    # hub clamp (old motor): 2 M3x8; NEMA 17 D-shaft: 1 M3x12 onto the flat (round shaft: 2)
+    nema = P.MOTOR == "nema17"
+    grub_l = 12.0 if nema else 8.0
+    grub_r0 = P.NEMA17_SHAFT_D / 2 + grub_l if nema else 15.5   # outer end of the grub
+    grub_as = (0,) if nema and P.NEMA17_FLAT_L > 0 else (0, 90)
+    for a in [g + rot for g in grub_as]:
         ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
-        grubs.append(L.grub((15.5 * ca, 15.5 * sa, z_g), (-ca, -sa, 0)))
+        grubs.append(L.grub((grub_r0 * ca, grub_r0 * sa, z_g), (-ca, -sa, 0), length=grub_l))
 
     pump_done = [(base, GREY), (motor, DARK)] + [(s, BRASS) for s in ins_top + ins_back] + \
-                [(s, STEEL) for s in motor_screws] + rotor_parts_r + [(g, STEEL) for g in grubs] + \
+                [(s, STEEL) for s in motor_screws] + skirt_items + rotor_parts_r + [(g, STEEL) for g in grubs] + \
                 [(track, ORANGE), (hose, HOSE), (plid, GREY)] + [(s, STEEL) for s in lid_screws]
 
     # ---------------------------------------------------------------- reservoir parts
     rb = R.make_body()
     rlid = R.make_lid()
-    strainer = moved(R.make_strainer(), (P.PICKUP_XY[0], P.PICKUP_XY[1], P.RES_FLOOR))
     res_ins_top = [L.heat_insert((x, y, P.RES_H), (0, 0, -1), P.INSERT_M3_D, 5.7) for x, y in R.corner_xy()]
-    sens, clips, sens_ins, clip_screws = {}, {}, {}, {}
+    sens, sens_ins, sens_screws = {}, {}, {}
     for name, face, trip in R.SENSORS:
         zc = R.sensor_z_center(trip)
         u = face[1]
-        h = P.SENSOR_T - 0.2
+        zh = R.sensor_hole_z(zc)
         sens[name] = R.place_on_face(R.sensor_dummy_local(u, zc), face)
-        clips[name] = R.place_on_face(R.sensor_clip_local(u, zc), face)
-        sens_ins[name] = [R.place_on_face(L.heat_insert((u + du, -R.Y2 - h, zc), (0, 1, 0), P.INSERT_M3_D, 5.7), face)
-                          for du in (-P.SENSOR_CLIP_SCREW_DX, P.SENSOR_CLIP_SCREW_DX)]
-        clip_screws[name] = [R.place_on_face(L.screw((u + du, -R.Y2 - h - 2.5, zc), (0, 1, 0), 3, 8), face)
-                             for du in (-P.SENSOR_CLIP_SCREW_DX, P.SENSOR_CLIP_SCREW_DX)]
+        sens_ins[name] = [R.place_on_face(L.heat_insert((x, -R.Y2, zh), (0, 1, 0), P.INSERT_M3_D, 5.7), face)
+                          for x in R.sensor_hole_u(u)]
+        sens_screws[name] = [R.place_on_face(s, face) for s in R.sensor_screws_local(u, zc)]
     out_dir = {"L": (0, -1, 0), "H": (1, 0, 0)}
     res_lid_screws = [L.screw((x, y, R.TOP), (0, 0, -1), 3, 8) for x, y in R.corner_xy()]
     px, py = P.PICKUP_XY
-    res_hose = L.cyl(P.HOSE_OD / 2, P.RES_FLOOR + P.STRAINER_H - 6, R.TOP + 25, px, py).cut(
-        L.cyl(P.HOSE_ID / 2, 0, R.TOP + 30, px, py))
-    res_done = [(rb, RES), (strainer, GREEN), (rlid, RES), (res_hose, HOSE)] + \
+    res_hose = R.make_hose()
+    res_done = [(rb, RES), (rlid, RES), (res_hose, HOSE)] + \
                [(s, BRASS) for s in res_ins_top] + [(s, STEEL) for s in res_lid_screws]
     for n in ("L", "H"):
-        res_done += [(sens[n], BLACK), (clips[n], BLUE)] + [(s, BRASS) for s in sens_ins[n]] + \
-                    [(s, STEEL) for s in clip_screws[n]]
+        res_done += [(sens[n], BLACK)] + [(s, BRASS) for s in sens_ins[n]] + \
+                    [(s, STEEL) for s in sens_screws[n]]
 
     # ---------------------------------------------------------------- electronics parts
     ebox = E.make_box()
@@ -186,6 +195,7 @@ def main():
     board_items = [(board, PCB)] + [(c, COMP.get(k, (0.93, 0.93, 0.9) if k.startswith("J") else DARK))
                                     for k, c in comps.items()]
     mount_screws = E.make_mount_screws()
+    feet_e = E.make_feet()
     m2 = [L.screw((x, E.Y_BOARD_F, z), (0, -1, 0), 2, 6) for x, z in E.board_holes()]
     elid_screws = [L.screw((sx * E.PILLAR_X, E.Y_FRONT, z), (0, -1, 0), 3, 10)
                    for sx in (-1, 1) for z in P.BOX_LID_SCREW_Z[sx]]
@@ -194,7 +204,9 @@ def main():
     thumbs = {
         "base": ("Pump base", [(base, GREY)]),
         "insert_m3": ("M3 heat-set insert", [(L.heat_insert((0, 0, 0), (0, 0, -1), 4.0, 5.7), BRASS)]),
-        "motor": ("Stepper motor", [(motor, DARK)]),
+        "motor": ("Stepper motor NEMA 17", [(motor, DARK)]),
+        "skirt": ("Pump skirt (printed)", [(skirt, GREY)]),
+        "foot": ("Foot (printed in TPU)", [(pump.make_foot(), DARK)]),
         "m3x8": ("M3 × 8 screw", [(L.screw((0, 0, 0), (0, 0, -1), 3, 8), STEEL)]),
         "m3x10": ("M3 × 10 screw", [(L.screw((0, 0, 0), (0, 0, -1), 3, 10), STEEL)]),
         "sleeve": ("Axle sleeve (printed)", [(sleeve0, WHITE)]),
@@ -205,16 +217,15 @@ def main():
         "rotor_upper": ("Upper rotor (printed)", [(ru, BLUE)]),
         "m4x25": ("M4 × 25 countersunk", [(L.screw((0, 0, 0), (0, 0, -1), 4, 25, 8, 1.9, True), STEEL)]),
         "nut_m3": ("M3 nut", [(L.nut((0, 0, 0)), STEEL)]),
-        "grub_m3": ("M3 × 8 grub screw", [(L.grub((0, 0, 0), (0, 0, 1)), STEEL)]),
+        "grub_m3": (f"M3 × {grub_l:.0f} grub screw", [(L.grub((0, 0, 0), (0, 0, 1), length=grub_l), STEEL)]),
         "rotor_asm": ("Rotor from step 6", [(s, c) for s, c in rotor_parts]),
         "track": ("Track insert 2.6 (2 dimples)", [(track, ORANGE)]),
         "hose": ("Silicone hose 4 × 7", [(L.cyl_dir(3.5, 60, (0, 0, 0), (1, 0.3, 0.2)).cut(
             L.cyl_dir(2, 62, (-1, -0.3, -0.2), (1, 0.3, 0.2))), HOSE)]),
         "pump_lid": ("Pump lid (printed)", [(plid, GREY)]),
         "res_body": ("Reservoir (printed)", [(rb, RES)]),
-        "strainer": ("Strainer (printed)", [(R.make_strainer(), GREEN)]),
         "sensor": ("Level sensor", [(R.sensor_dummy_local(0, 0), BLACK)]),
-        "clip": ("Sensor clip (printed)", [(R.sensor_clip_local(0, 0), BLUE)]),
+        "m3x6": ("M3 × 6 screw", [(L.screw((0, 0, 0), (0, 0, -1), 3, 6), STEEL)]),
         "res_lid": ("Reservoir lid (printed)", [(rlid, RES)]),
         "board": ("Soldered perfboard", board_items),
         "ebox": ("Electronics box (printed)", [(ebox, BLUE)]),
@@ -243,6 +254,18 @@ def main():
          [("motor", 1), ("m3x8", 4)],
          "Motor boss into the round pocket under the base. Cable facing the back (+y), "
          "where the electronics box will be.", look=(-1.0, 1.0, -0.55))
+    motor_asm = [(base, GREY), (motor, DARK)] + [(s, BRASS) for s in ins_top + ins_back] + \
+                [(s, STEEL) for s in motor_screws]
+    step(pump_s, "Skirt and feet", motor_asm,
+         [((0, 0, -22), [(s, BRASS) for s in ins_bottom]),
+          ((0, 0, -70), [(skirt, GREY)] + [(s, BRASS) for s in ins_skirt], "group"),
+          ((0, 0, -105), [(s, STEEL) for s in skirt_screws]),
+          ((0, 0, -125), [(f, DARK) for f in feet_p])],
+         [("skirt", 1), ("insert_m3", 6), ("m3x10", 4), ("foot", 2)],
+         "4 inserts into the corners under the base, 2 into the bosses on the skirt's back wall "
+         "(for the electronics box). Pass the motor cable out through the slot in the skirt's back wall, "
+         "fit the skirt under the base and screw it from below, through the open bottom "
+         "(long 2.5 mm hex key). Press the 2 TPU feet into the front corners.", look=(-1.0, 1.0, 0.75))
     step(pump_s, "Rollers — build 3", [(sleeve0, WHITE)],
          [((0, 0, 22), [roller_at(0, 0, 0)[1]]), ((0, 0, 40), [roller_at(0, 0, 0)[2]])],
          [("sleeve", 1), ("bearing", 2)],
@@ -259,16 +282,20 @@ def main():
          [((0, 0, 28), [(ru, BLUE)]), ((0, 0, 58), [(s, STEEL) for s in csk])],
          [("rotor_upper", 1), ("m4x25", 3)],
          "Bosses down onto the bearings. Tighten until the rollers spin freely with no up-down play.")
-    pump_base_asm = [(base, GREY), (motor, DARK)] + [(s, BRASS) for s in ins_top + ins_back] + \
-                    [(s, STEEL) for s in motor_screws]
+    pump_base_asm = motor_asm + skirt_items
     step(pump_s, "Rotor onto the motor", pump_base_asm,
          [((0, 0, 60), rotor_parts_r, "group")] +
          [((25 * math.cos(math.radians(a)), 25 * math.sin(math.radians(a)), 0), [(g, STEEL)])
-          for g, a in zip(grubs, (0 + rot, 90 + rot))],
-         [("rotor_asm", 1), ("nut_m3", 2), ("grub_m3", 2)],
-         "First drop 2 M3 nuts into the slots under the clamp. Slide the rotor over the motor hub. "
-         "Tighten each grub screw through the hole in the front wall (1.5 mm hex key), "
-         "turning the rotor between them.")
+          for g, a in zip(grubs, [g + rot for g in grub_as])],
+         [("rotor_asm", 1), ("nut_m3", len(grubs)), ("grub_m3", len(grubs))],
+         ("First drop the M3 nut into the slot under the clamp. Turn the motor shaft so its flat "
+          "faces the front wall and slide the rotor down over it (the bore is D-shaped). "
+          "Tighten the grub screw onto the flat through the hole in the front wall (1.5 mm hex key).")
+         if len(grubs) == 1 else
+         ("First drop 2 M3 nuts into the slots under the clamp. Slide the rotor over the motor "
+          + ("shaft. " if nema else "hub. ") +
+          "Tighten each grub screw through the hole in the front wall (1.5 mm hex key), "
+          "turning the rotor between them."))
     asm = pump_base_asm + rotor_parts_r + [(g, STEEL) for g in grubs]
     step(pump_s, "Track insert", asm, [((0, 0, 50), [(track, ORANGE)])], [("track", 1)],
          "Start with the 2.6 mm insert (2 dimples). The 2.4 and 2.8 inserts are for tuning: "
@@ -287,40 +314,42 @@ def main():
     ins_items = [((0, 0, 25), [(s, BRASS) for s in res_ins_top])] + \
                 [(tuple(25 * c for c in out_dir[n]), [(s, BRASS) for s in sens_ins[n]]) for n in ("L", "H")]
     step(res_s, "Heat-set inserts", [(rb, RES)], ins_items, [("res_body", 1), ("insert_m3", 8)],
-         "4 in the corner columns (lid), 2 in each pair of sensor bosses. The bosses are blind: "
-         "the wall stays watertight. Test-fill the box with water before going on.")
+         "4 in the corner columns (lid, from the top), 2 per sensor from the outside of the wall. "
+         "The sensor holes are blind (bosses inside): the wall stays watertight. "
+         "Test-fill the box with water before going on.")
     r_asm = [(rb, RES)] + [(s, BRASS) for s in res_ins_top + sens_ins["L"] + sens_ins["H"]]
-    step(res_s, "Strainer", r_asm, [((0, 0, 40), [(strainer, GREEN)])], [("strainer", 1)],
-         "Into the ring on the floor, in the corner nearest the pump.")
-    r_asm = r_asm + [(strainer, GREEN)]
     new = []
     for n in ("L", "H"):
         dv = out_dir[n]
-        new += [(tuple(18 * c for c in dv), [(sens[n], BLACK)]),
-                (tuple(34 * c for c in dv), [(clips[n], BLUE)]),
-                (tuple(52 * c for c in dv), [(s, STEEL) for s in clip_screws[n]])]
-    step(res_s, "Level sensors", r_asm, new, [("sensor", 2), ("clip", 2), ("m3x8", 4)],
-         "L sensor on the front wall, H sensor on the right wall. Sensing face against the wall, "
-         "cable pointing down. Leave the screws slightly loose: the slots adjust the height.")
+        new += [(tuple(20 * c for c in dv), [(sens[n], BLACK)]),
+                (tuple(40 * c for c in dv), [(s, STEEL) for s in sens_screws[n]])]
+    step(res_s, "Level sensors", r_asm, new, [("sensor", 2), ("m3x6", 4)],
+         "L sensor on the front wall, H sensor on the right wall. The ears are on the sensing face: "
+         "lay that face flat on the wall, cable pointing down, and screw the ears to the inserts. "
+         "Snug only: the wall is 2 mm and the inserts are blind.")
     for n in ("L", "H"):
-        r_asm += [(sens[n], BLACK), (clips[n], BLUE)] + [(s, STEEL) for s in clip_screws[n]]
+        r_asm += [(sens[n], BLACK)] + [(s, STEEL) for s in sens_screws[n]]
     step(res_s, "Lid and pickup hose", r_asm,
          [((0, 0, 28), [(rlid, RES)]), ((0, 0, 50), [(s, STEEL) for s in res_lid_screws]),
           ((0, 0, 75), [(res_hose, HOSE)])],
          [("res_lid", 1), ("m3x8", 4), ("hose", 1)],
-         "Feed the pump's inlet hose through the small collar and push it into the strainer socket. "
+         "Cut the end of the pump's inlet hose at 45°. Feed it down through the small collar until "
+         "it stands in the little sump on the floor (no strainer: it would clog). "
          "The AC drain hose just drops into the big collar.")
 
     el_s = "Electronics"
     step(el_s, "Solder the board", [], [((0, 0, 0), board_items)], [("board", 1)],
          "Cut the board to 82.8 x 55.9 mm, then solder by following docs/electronics.md (bridges, low parts, then sockets). "
          "Set the buck to 5.0 V BEFORE fitting the ESP32 and the sensors.", look=(-0.25, -1.0, -0.35))
-    pump_full = [(base, GREY), (motor, DARK), (plid, GREY)] + [(s, STEEL) for s in lid_screws]
+    pump_full = [(base, GREY), (motor, DARK), (plid, GREY)] + [(s, STEEL) for s in lid_screws] + skirt_items
     step(el_s, "Box on the pump", pump_full,
-         [((0, 40, 0), [(ebox, BLUE)]), ((0, 75, 0), [(s, STEEL) for s in mount_screws])],
-         [("ebox", 1), ("m3x8", 2)],
-         "From inside the box, screw it to the 2 inserts in the pump's back wall.", look=BACK)
-    e_asm = pump_full + [(ebox, BLUE)] + [(s, STEEL) for s in mount_screws]
+         [((0, 40, 0), [(ebox, BLUE)]), ((0, 75, 0), [(s, STEEL) for s in mount_screws]),
+          ((0, 40, -30), [(f, DARK) for f in feet_e])],
+         [("ebox", 1), ("m3x8", 4), ("foot", 2)],
+         "Pull the motor cable through the slot in the box's back wall first. From inside the box, "
+         "screw it to the 2 inserts in the pump's back wall and the 2 in the skirt. "
+         "Press the 2 TPU feet into the box floor: the brick now stands on 4 feet.", look=BACK)
+    e_asm = pump_full + [(ebox, BLUE)] + [(s, STEEL) for s in mount_screws] + [(f, DARK) for f in feet_e]
     step(el_s, "Board into the box", e_asm,
          [((0, 45, 0), board_items, "group"), ((0, 75, 0), [(s, STEEL) for s in m2])],
          [("board", 1), ("m2x6", 4)],
@@ -329,8 +358,9 @@ def main():
     step(el_s, "Cables and lid", e_asm,
          [((0, 30, 0), [(elid, BLUE)]), ((0, 58, 0), [(s, STEEL) for s in elid_screws])],
          [("elid", 1), ("m3x10", 4)],
-         "Cables come in through the side holes: J3 sensors on the left, J1 power and J2 motor on the right. "
-         "Leave a drip loop in each cable before closing the lid.", look=BACK)
+         "Sensor cable (left) and PSU cable (right) come up through the holes in the floor: zip-tie each "
+         "to the post beside its hole, then run it up the side to J3 / J1. The motor cable, already inside, "
+         "goes up the right side to J2. Leave a drip loop in each outside cable.", look=BACK)
 
     # ---------------------------------------------------------------- render
     manifest = {"steps": [], "thumbs": {}}
@@ -354,7 +384,7 @@ def main():
                                       callouts=[[k, q] for k, q in st["callouts"]]))
         log(f"  step {i:2d}: {st['section']} / {st['title']}")
     # cover: everything assembled, reservoir beside the pump, electronics box behind it
-    res_off = (-150, -10, -P.MOTOR_LEN)
+    res_off = (-150, -10, P.SKIRT_Z_BOT)
     cover = fixed(pump_done) + fixed([(ebox, BLUE), (elid, BLUE)] + board_items) + \
         [(moved(s, res_off), c, 0) for s, c in res_done]
     render_scene(os.path.join(IMG, "cover.png"), cover, (-0.55, 1.0, -0.6), size=(1800, 1200),

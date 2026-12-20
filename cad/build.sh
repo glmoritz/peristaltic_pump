@@ -13,7 +13,7 @@ for t in "$@"; do
     # keep only the script's own report lines (FreeCAD's STEP writer is very chatty)
     CAD_TARGET="$t" "$FREECAD" freecadcmd "$here/run.py" 2>&1 \
         | grep -E '^(==|  )|Error|Traceback|Exception|File "' || true
-    if [[ "$t" == electronics ]]; then python3 "$here/stripboard.py"; fi
+    if [[ "$t" == electronics ]]; then python3 "$here/stripboard.py"; python3 "$here/schematic.py"; fi
 done
 # Second pass in the FreeCAD GUI (off-screen): colours + saved camera for the
 # assembly .FCStd files, which freecadcmd cannot store.

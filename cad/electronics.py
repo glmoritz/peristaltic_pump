@@ -4,10 +4,13 @@ Run headless:  cad/build.sh electronics
 Outputs:       cad/out/electronics_*.stl / .step, electronics_assembly.FCStd, preview
 
 Pump coordinates are used throughout. The box's back face touches the pump's
-+y outer face (y = HOUSING_HALF). The board stands vertically (u along x, v
-along z) with its components facing +y, towards the removable lid. All openings
-are on the sides (cables: sensors -x, PSU and motor +x) and the bottom (USB-C),
-never on top, so drips can't get in.
++y outer face (y = HOUSING_HALF) and the skirt's back wall. It reaches down to
+the skirt's floor line, so pump + skirt + box make one brick on 4 TPU feet.
+The board stands vertically (u along x, v along z) in the upper part, components
+facing +y, towards the removable lid. Under the board there is room for the
+cables: PSU and sensors come in through the floor (zip-tie anchors), the motor
+cable through a slot in the back wall from the skirt, and USB-C opens in the
+floor. Nothing opens upwards or sideways, so drips can't get in.
 """
 import os
 import sys
@@ -27,12 +30,13 @@ Y_BOARD = Y_IN + P.STUD_H                       # board rear face
 Y_BOARD_F = Y_BOARD + P.PERF_T                  # board component face
 Y_LID = Y_BOARD_F + P.PERF_COMP_MAX_H + 2.0     # lid inner face
 Y_FRONT = Y_LID + P.BOX_LID_T
-XI = P.PERF_W / 2 + P.BOX_SIDE_GAP              # inner half-width
-XO = XI + P.BOX_WALL
+XO = P.BOX_XO                                   # outer half-width (= skirt)
+XI = XO - P.BOX_WALL                            # inner half-width
 Z_TOP = P.Z_TOP                                 # flush with the pump lid top
-Z_BOT = Z_TOP - (P.PERF_H + 2 * P.BOX_CLR + 2 * P.BOX_WALL)
-ZI0, ZI1 = Z_BOT + P.BOX_WALL, Z_TOP - P.BOX_WALL
-Z_BOARD0 = ZI0 + P.BOX_CLR                      # board bottom edge (v = 0)
+Z_BOT = P.SKIRT_Z_BOT                           # flush with the skirt bottom
+ZI0, ZI1 = Z_BOT + P.BOX_FLOOR_T, Z_TOP - P.BOX_WALL
+Z_BOARD0 = ZI1 - P.BOX_CLR - P.PERF_H           # board bottom edge (v = 0), board at the top
+Y_CABLE = Y_IN + 6.0                            # floor cable holes, from the back wall
 PILLAR_X = XI - 3.5                             # lid-screw pillar centre
 
 
@@ -43,6 +47,21 @@ def uv(u, v):
 
 def board_holes():
     return [uv(u, v) for u, v in P.PERF_HOLES]
+
+
+def mount_xz():
+    """Box -> pump/skirt screws: 2 into the pump's back wall, 2 into the skirt."""
+    return [(sx * P.BOX_MOUNT_X, P.BOX_MOUNT_Z) for sx in (-1, 1)] + \
+        [(sx * P.BOX_MOUNT_LOW_X, P.BOX_MOUNT_LOW_Z) for sx in (-1, 1)]
+
+
+def cable_hole_x(side, inset):
+    return side * (XI - inset)
+
+
+def feet_xy():
+    i = P.FOOT_INSET
+    return [(sx * (XO - i), Y_LID - i) for sx in (-1, 1)]
 
 
 def part_center_u(name):
@@ -68,16 +87,24 @@ def make_box():
     for x, z in board_holes():
         s = s.fuse(cyl_dir(P.STUD_D / 2, P.STUD_H + 0.01, (x, Y_IN - 0.01, z), (0, 1, 0)))
         s = s.cut(cyl_dir(P.STUD_PILOT / 2, P.STUD_H + 2, (x, Y_BOARD + 0.01, z), (0, -1, 0)))
-    # mounting holes to the pump's +y wall (screw heads sit behind the board)
-    for sx in (-1, 1):
-        s = s.cut(cyl_dir(P.HOLE_M3 / 2, P.BOX_BACK + 2, (sx * P.BOX_MOUNT_X, Y_BACK - 1,
-                                                           P.BOX_MOUNT_Z), (0, 1, 0)))
-    # cable holes in the side walls, level with each screw terminal's wire entries
-    y_cable = Y_BOARD_F + 5.0
-    for name, side, d, dz in P.BOX_CABLE_HOLES:
-        _, v = P.PCB_TERMINAL_CENTRE[name]
-        _, z = uv(0, v)
-        s = s.cut(cyl_dir(d / 2, P.BOX_WALL + 2, (side * (XI - 1), y_cable, z + dz), (side, 0, 0)))
+    # mounting holes: the top pair behind the board, the low pair under it
+    for x, z in mount_xz():
+        s = s.cut(cyl_dir(P.HOLE_M3 / 2, P.BOX_BACK + 2, (x, Y_BACK - 1, z), (0, 1, 0)))
+    # motor cable slot, in line with the skirt's
+    mx, mz, mw, mh = P.MOTOR_CABLE_SLOT
+    s = s.cut(box(mx - mw / 2, mx + mw / 2, Y_BACK - 1, Y_IN + 1, mz - mh / 2, mz + mh / 2))
+    # PSU and sensor cables up through the floor, each with a zip-tie post beside it
+    # (the tie goes through the post's tunnel and round the cable)
+    for _, side, d, inset in P.BOX_CABLE_HOLES:
+        hx = cable_hole_x(side, inset)
+        s = s.cut(cyl(d / 2, Z_BOT - 1, ZI0 + 1, hx, Y_CABLE))
+        px = hx - side * (d / 2 + 4.0)                  # post on the inner side of the hole
+        post = box(px - 2.5, px + 2.5, Y_CABLE - 4, Y_CABLE + 4, ZI0 - 0.01, ZI0 + 8)
+        post = post.cut(box(px - 1.0, px + 1.0, Y_CABLE - 5, Y_CABLE + 5, ZI0 + 1.5, ZI0 + 6.0))
+        s = s.fuse(post)
+    # feet holes in the floor (front corners of the brick, under the lid side)
+    for x, y in feet_xy():
+        s = s.cut(cyl(P.FOOT_HOLE_D / 2, Z_BOT - 1, Z_BOT + P.FOOT_PEG_L + 0.5, x, y))
     # USB-C opening in the bottom wall, under the ESP32's port (USB-C points down)
     uc, _ = part_center_u("U1")
     xc, _ = uv(uc, 0)
@@ -118,12 +145,22 @@ def make_board_dummy():
 
 
 def make_mount_screws():
-    """M3 x 8 screws from inside the box into the pump's inserts (reference)."""
+    """M3 x 8 screws from inside the box into the pump's and the skirt's inserts (reference)."""
     out = []
-    for sx in (-1, 1):
-        sh = cyl_dir(1.5, 8, (sx * P.BOX_MOUNT_X, Y_IN, P.BOX_MOUNT_Z), (0, -1, 0))
-        hd = cyl_dir(2.75, 3, (sx * P.BOX_MOUNT_X, Y_IN, P.BOX_MOUNT_Z), (0, 1, 0))
+    for x, z in mount_xz():
+        sh = cyl_dir(1.5, 8, (x, Y_IN, z), (0, -1, 0))
+        hd = cyl_dir(2.75, 3, (x, Y_IN, z), (0, 1, 0))
         out.append(sh.fuse(hd))
+    return out
+
+
+def make_feet():
+    import pump
+    out = []
+    for x, y in feet_xy():
+        f = pump.make_foot()
+        f.translate(V(x, y, Z_BOT))
+        out.append(f)
     return out
 
 
@@ -144,7 +181,10 @@ def main():
     pbase = pump.make_base()
     plid = pump.make_lid()
     motor = pump.make_motor_dummy()
+    skirt = pump.make_skirt()
+    feet = make_feet()
     for n, s in [("ref_pump_base", pbase), ("ref_pump_lid", plid), ("ref_motor", motor),
+                 ("ref_pump_skirt", skirt)] + [(f"ref_foot_{i}", f) for i, f in enumerate(feet)] + [
                  ("ref_perfboard", board)] + [(f"ref_comp_{k}", c) for k, c in comps.items()] \
             + [(f"ref_screw_{i}", s) for i, s in enumerate(screws)]:
         doc.addObject("Part::Feature", n).Shape = s
@@ -156,6 +196,17 @@ def main():
     ok &= check_no_overlap("box vs pump base", bx, pbase)
     ok &= check_no_overlap("box vs pump lid", bx, plid)
     ok &= check_no_overlap("box vs motor", bx, motor)
+    ok &= check_no_overlap("box vs skirt", bx, skirt)
+    ok &= check_no_overlap("lid vs skirt", lid, skirt)
+    ok &= pump.check_feet(feet, bx, "box")
+    ok &= check_no_overlap("mount screws vs skirt (they sit in the insert holes)", fuse_all(screws), skirt)
+    # the motor cable slots of box and skirt must line up: a straight bar passes both
+    mx, mz, mw, mh = P.MOTOR_CABLE_SLOT
+    bar = box(mx - mw / 2 + 0.5, mx + mw / 2 - 0.5, P.HOUSING_HALF - 8, Y_IN + 2, mz - mh / 2 + 0.5,
+              mz + mh / 2 - 0.5)
+    ok &= check_no_overlap("motor cable path vs box", bar, bx)
+    ok &= check_no_overlap("motor cable path vs skirt", bar, skirt)
+    print(f"  space under the board: {Z_BOARD0 - ZI0:.1f} mm (floor top {ZI0:.1f}, board bottom {Z_BOARD0:.1f})")
     ok &= check_no_overlap("lid vs pump lid", lid, plid)
     ok &= check_no_overlap("box vs perfboard", bx, board)
     ok &= check_no_overlap("box vs components", bx, allc)
@@ -168,8 +219,9 @@ def main():
     print(f"  ALL CHECKS {'PASSED' if ok else 'FAILED'}")
 
     grey, blue, green, dark = (0.75, 0.77, 0.8), (0.35, 0.55, 0.85), (0.25, 0.6, 0.35), (0.2, 0.2, 0.22)
-    items = [(pbase, grey, 1.0), (plid, grey, 1.0), (motor, dark, 1.0), (bx, blue, 1.0),
-             (board, green, 1.0)] + [(c, (0.15, 0.15, 0.18), 1.0) for c in comps.values()]
+    items = [(pbase, grey, 1.0), (plid, grey, 1.0), (motor, dark, 1.0), (skirt, grey, 1.0), (bx, blue, 1.0),
+             (board, green, 1.0)] + [(c, (0.15, 0.15, 0.18), 1.0) for c in comps.values()] + \
+        [(f, dark, 1.0) for f in feet]
     render(os.path.join(OUT_DIR, "electronics_assembly.png"), items, elev=22, azim=60,
-           title="Electronics box on the pump's back wall (lid off)")
+           title="The brick: pump, skirt and electronics box (lid off)")
     return ok

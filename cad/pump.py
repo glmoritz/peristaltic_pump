@@ -20,6 +20,14 @@ ROLLER_ANGLES = [90 + i * 360 / P.N_ROLLERS for i in range(P.N_ROLLERS)]
 Z_GRUB = (P.Z_CLAMP_BOT + P.Z_DISC1_BOT) / 2
 
 
+def skirt_screw_xy():
+    c = P.SKIRT_SCREW_XY
+    return [(sx * c, sy * c) for sx in (-1, 1) for sy in (-1, 1)]
+
+
+DRAIN_XY = (0.0, -P.CAVITY_Y + 3)     # cleaning / leak hole in the pump floor
+
+
 def cavity(z0, z1):
     """Free space inside the housing: round over the track, square over the legs."""
     return cyl(P.CAVITY_R, z0, z1).fuse(box(-P.CAVITY_R, P.CAVITY_R, -P.CAVITY_Y, 0, z0, z1))
@@ -32,12 +40,9 @@ def make_base():
     s = rounded_box(-H, H, -H, H, 0, P.Z_LID, P.HOUSING_CORNER_R)
     s = s.cut(cavity(P.Z_FLOOR, P.Z_LID + 1))
 
-    # mounting ears on +-x (rubber grommets / screws to the wall-recess floor)
-    for sx in (-1, 1):
-        x0, x1 = (H - 2, H + P.EAR_L) if sx > 0 else (-H - P.EAR_L, -H + 2)
-        ear = rounded_box(x0, x1, -P.EAR_W / 2, P.EAR_W / 2, 0, P.PLATE_T, 4)
-        ear = ear.cut(cyl(P.EAR_HOLE / 2, -1, P.PLATE_T + 1, sx * (H + P.EAR_L / 2), 0))
-        s = s.fuse(ear)
+    # skirt: 4x M3 heat-set inserts in the corners of the underside
+    for x, y in skirt_screw_xy():
+        s = s.cut(cyl(P.INSERT_M3_D / 2, -1, P.INSERT_M3_L, x, y))
 
     # motor interface: hub clearance, pilot pocket, 4x M3 on the 31 mm square
     s = s.cut(cyl(19.5 / 2, -1, P.Z_FLOOR + 1))
@@ -68,7 +73,7 @@ def make_base():
     # access hole for the hub-clamp grub screw (turn the rotor so a grub faces -y)
     s = s.cut(cyl_dir(2.0, 12, (0, -H - 1, Z_GRUB), (0, 1, 0)))
     # drain / cleaning hole in the floor of the leg area
-    s = s.cut(cyl(1.5, -1, P.Z_FLOOR + 1, 0, -P.CAVITY_Y + 3))
+    s = s.cut(cyl(1.5, -1, P.Z_FLOOR + 1, *DRAIN_XY))
     return s.removeSplitter()
 
 
@@ -105,14 +110,22 @@ def make_rotor_lower(motor=P.MOTOR):
         r_in = P.CLAMP_BORE / 2
         grub_angles = (0, 90)
     else:
-        # NEMA 17: Ø5 D-shaft, grub screw onto the flat
+        # NEMA 17: Ø5 shaft. The bore is D-shaped only where the shaft's flat is
+        # (NEMA17_FLAT_L from the tip), round below it, so a shorter flat still
+        # slides in. The D takes the torque; the grub (on the flat side, +x) sets
+        # the height. A round shaft (FLAT_L = 0) gets a round bore and 2 grubs.
         d = P.NEMA17_SHAFT_D + 0.2
-        shaft = cyl(d / 2, P.Z_CLAMP_BOT - 1, P.Z_DISC1_TOP + 1)
-        flat_x = P.NEMA17_SHAFT_FLAT - P.NEMA17_SHAFT_D / 2 + 0.1
-        shaft = shaft.cut(box(flat_x, 5, -5, 5, P.Z_CLAMP_BOT - 2, P.Z_DISC1_TOP + 2))
-        s = s.cut(shaft)
-        r_in = flat_x
-        grub_angles = (0,)
+        s = s.cut(cyl(d / 2, P.Z_CLAMP_BOT - 1, P.Z_DISC1_TOP + 1))
+        if P.NEMA17_FLAT_L > 0:
+            flat_x = P.NEMA17_SHAFT_FLAT - P.NEMA17_SHAFT_D / 2 + 0.1
+            z_flat = max(P.Z_CLAMP_BOT, P.NEMA17_SHAFT_L - P.NEMA17_FLAT_L + 0.5)
+            s = s.fuse(box(flat_x, d / 2 + 0.01, -d / 2, d / 2, z_flat,
+                           P.Z_DISC1_TOP))
+            r_in = d / 2
+            grub_angles = (0,)
+        else:
+            r_in = d / 2
+            grub_angles = (0, 90)
 
     # radial M3 grub screws with captive nuts (nut slots open from below)
     for a in grub_angles:
@@ -183,11 +196,101 @@ def make_lid():
 
 
 # --------------------------------------------------------------------------
+# Skirt: hides the motor and gives the pump a flat bottom (the "brick")
+# --------------------------------------------------------------------------
+SKX = P.BOX_XO                         # as wide as the electronics box
+SKY = H                                # as deep as the pump head
+
+
+def make_skirt():
+    """Open-bottom shell under the base. Prints deck-down (upside down), no supports.
+
+    Deck: lies under the base plate, a square opening lets the motor through,
+    4x M3 x 10 go up through it into the base corners (long hex key from below).
+    Back wall: 2 bosses with inserts for the electronics box, and the slot the
+    motor cable takes into the box. +-x walls: vent slots; with the open bottom
+    they make a chimney for the motor's few watts.
+    """
+    zb, w = P.SKIRT_Z_BOT, P.SKIRT_WALL
+    zd = -P.SKIRT_DECK_T
+    s = rounded_box(-SKX, SKX, -SKY, SKY, zb, 0, P.HOUSING_CORNER_R)
+    s = s.cut(box(-SKX + w, SKX - w, -SKY + w, SKY - w, zb - 1, zd))
+    hd = P.SKIRT_DECK_HOLE / 2
+    s = s.cut(box(-hd, hd, -hd, hd, zd - 1, 1))
+    # corner columns, full height (no overhang when printed deck-down)
+    c = P.SKIRT_CORNER
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x0, x1 = sorted((sx * (SKX - w - c), sx * (SKX - w + 0.01)))
+            y0, y1 = sorted((sy * (SKY - w - c), sy * (SKY - w + 0.01)))
+            s = s.fuse(box(x0, x1, y0, y1, zb, zd + 0.01))
+    # box mounting bosses on the back wall, ribbed up to the deck
+    for sx in (-1, 1):
+        x = sx * P.BOX_MOUNT_LOW_X
+        s = s.fuse(box(x - 4.5, x + 4.5, SKY - w - 6.0, SKY - w + 0.01, P.BOX_MOUNT_LOW_Z - 4.5, zd + 0.01))
+        s = s.cut(cyl_dir(P.INSERT_M3_D / 2, P.INSERT_M3_L + 0.01,
+                          (x, SKY + 0.01, P.BOX_MOUNT_LOW_Z), (0, -1, 0)))
+    # deck screws up into the base, and the leak hole under the pump's drain hole
+    for x, y in skirt_screw_xy():
+        s = s.cut(cyl(P.HOLE_M3 / 2, zd - 1, 1, x, y))
+    s = s.cut(cyl(3.0, zd - 1, 1, *DRAIN_XY))
+    # motor cable slot through the back wall
+    mx, mz, mw, mh = P.MOTOR_CABLE_SLOT
+    s = s.cut(box(mx - mw / 2, mx + mw / 2, SKY - w - 6.5, SKY + 1, mz - mh / 2, mz + mh / 2))
+    # vents on the +-x walls
+    z0, z1 = P.SKIRT_VENT_Z
+    for sx in (-1, 1):
+        for k in range(P.SKIRT_VENT_N):
+            y = (k - (P.SKIRT_VENT_N - 1) / 2) * P.SKIRT_VENT_PITCH
+            vx0, vx1 = sorted((sx * (SKX - w - 1), sx * (SKX + 1)))
+            s = s.cut(box(vx0, vx1, y - P.SKIRT_VENT_W / 2, y + P.SKIRT_VENT_W / 2, z0, z1))
+    # feet: press-fit holes in the front corner columns
+    for x, y in skirt_feet_xy():
+        s = s.cut(cyl(P.FOOT_HOLE_D / 2, zb - 1, zb + P.FOOT_PEG_L + 0.5, x, y))
+    return s.removeSplitter()
+
+
+def skirt_feet_xy():
+    i = P.FOOT_INSET
+    return [(sx * (SKX - i), -SKY + i) for sx in (-1, 1)]
+
+
+def check_feet(feet, part, label):
+    """The pad must not touch; the peg is a press fit (hole 0.2 smaller), report its squeeze."""
+    ok = True
+    for i, f in enumerate(feet):
+        bb = f.BoundBox
+        pad = f.common(box(bb.XMin - 1, bb.XMax + 1, bb.YMin - 1, bb.YMax + 1, bb.ZMin - 1,
+                           bb.ZMin + P.FOOT_H))
+        ok &= check_no_overlap(f"foot {i} pad vs {label}", pad, part)
+        v = f.common(part).Volume
+        print(f"  [info] foot {i} peg squeeze in the {label}: {v:.1f} mm3 (intended press fit)")
+    return ok
+
+
+def make_foot():
+    """TPU foot (print in TPU): pad + peg, peg up. Origin = pad top centre."""
+    s = cyl(P.FOOT_D / 2, -P.FOOT_H, 0)
+    s = s.fuse(cyl(P.FOOT_PEG_D / 2, -0.01, P.FOOT_PEG_L))
+    return s.removeSplitter()
+
+
+# --------------------------------------------------------------------------
 # Reference (non-printed) parts for the assembly and interference checks
 # --------------------------------------------------------------------------
-def make_motor_dummy():
-    m = rounded_box(-P.MOTOR_FRAME / 2, P.MOTOR_FRAME / 2, -P.MOTOR_FRAME / 2,
-                    P.MOTOR_FRAME / 2, -P.MOTOR_LEN, 0, 3)
+def make_motor_dummy(motor=P.MOTOR):
+    if motor == "nema17":
+        f = P.NEMA17_FRAME / 2
+        m = rounded_box(-f, f, -f, f, -P.NEMA17_LEN, 0, 3)
+        m = m.fuse(cyl(P.NEMA17_PILOT_D / 2, 0, P.NEMA17_PILOT_H))
+        shaft = cyl(P.NEMA17_SHAFT_D / 2, 0, P.NEMA17_SHAFT_L)
+        if P.NEMA17_FLAT_L > 0:
+            flat_x = P.NEMA17_SHAFT_FLAT - P.NEMA17_SHAFT_D / 2
+            shaft = shaft.cut(box(flat_x, 5, -5, 5, P.NEMA17_SHAFT_L - P.NEMA17_FLAT_L,
+                                  P.NEMA17_SHAFT_L + 1))
+        return m.fuse(shaft).removeSplitter()
+    f = P.STOCK_FRAME / 2
+    m = rounded_box(-f, f, -f, f, -P.STOCK_LEN, 0, 3)
     m = m.fuse(cyl(11, 0, 2))                                      # pilot boss (assumed)
     m = m.fuse(cyl(2.5, 0, P.STOCK_HUB_Z0 + 0.01))                 # shaft stub
     m = m.fuse(cyl(P.STOCK_HUB_D / 2, P.STOCK_HUB_Z0, P.Z_HUB_TOP))  # hub
@@ -241,20 +344,30 @@ def main():
     doc = App.newDocument("pump_assembly")
     base = make_base()
     inserts = {g: make_track_insert(g) for g in P.GAP_VARIANTS}
-    rl = make_rotor_lower("stock")
-    rl17 = make_rotor_lower("nema17")
+    rl = make_rotor_lower(P.MOTOR)
+    other = "stock" if P.MOTOR == "nema17" else "nema17"
+    rl_other = make_rotor_lower(other)
     ru = make_rotor_upper()
     sleeve = make_axle_sleeve()
     lid = make_lid()
+    skirt = make_skirt()
+    foot = make_foot()
 
-    parts = [("pump_base", base), ("pump_lid", lid), ("pump_rotor_lower_stock", rl),
-             ("pump_rotor_lower_nema17", rl17), ("pump_rotor_upper", ru),
-             ("pump_axle_sleeve", sleeve)]
+    parts = [("pump_base", base), ("pump_lid", lid), (f"pump_rotor_lower_{P.MOTOR}", rl),
+             (f"pump_rotor_lower_{other}", rl_other), ("pump_rotor_upper", ru),
+             ("pump_axle_sleeve", sleeve), ("pump_skirt", skirt), ("foot_tpu", foot)]
     parts += [(f"pump_track_insert_gap{g:.1f}".replace(".", "p"), s) for g, s in inserts.items()]
     for name, s in parts:
         report(name, s)
-        export_part(name, s, doc if "nema17" not in name and "gap" not in name
+        export_part(name, s, doc if other not in name and "gap" not in name and name != "foot_tpu"
                     or name.endswith("2p6") else None)
+    feet = []
+    for x, y in skirt_feet_xy():
+        f = foot.copy()
+        f.translate(V(x, y, P.SKIRT_Z_BOT))
+        feet.append(f)
+    for i, f in enumerate(feet):
+        doc.addObject("Part::Feature", f"ref_foot_{i}").Shape = f
 
     # --- assembly reference parts
     motor = make_motor_dummy()
@@ -285,16 +398,24 @@ def main():
         for g, ins in inserts.items():
             ok &= check_no_overlap(f"rotor@{ang}deg vs insert gap {g}", r, ins)
     ok &= check_no_overlap("motor vs base", motor, base)
-    ok &= check_no_overlap("motor vs rotor lower (stock)", motor, rl)
+    ok &= check_no_overlap(f"motor vs rotor lower ({P.MOTOR})", motor, rl)
+    ok &= check_no_overlap("skirt vs base", skirt, base)
+    ok &= check_no_overlap("skirt vs motor", skirt, motor)
+    ok &= check_feet(feet, skirt, "skirt")
+    # the skirt must reach below the motor, and the deck must sit tight under the base
+    print(f"  skirt z {P.SKIRT_Z_BOT:.1f}..0, motor bottom {-P.MOTOR_LEN:.1f}; brick height "
+          f"{P.Z_TOP - P.SKIRT_Z_BOT:.1f} mm + {P.FOOT_H:.0f} mm feet; skirt {2 * SKX:.1f} x {2 * SKY:.1f}")
+    ok &= (P.SKIRT_Z_BOT < -P.MOTOR_LEN)
+    ok &= check_no_overlap("motor shaft vs upper rotor", motor, ru)
+    for i, sl in enumerate(sleeves):
+        ok &= check_no_overlap(f"motor shaft vs axle sleeve {i}", motor, sl)
     for g, ins in inserts.items():
         ok &= check_no_overlap(f"insert gap {g} vs base", ins, base)
         ok &= check_no_overlap(f"insert gap {g} vs lid", ins, lid)
     ok &= check_no_overlap("lid vs base", lid, base)
-    # NEMA 17 drop-in: 42.3 mm body under the 86 mm plate, same holes
-    n17 = rounded_box(-P.NEMA17_FRAME / 2, P.NEMA17_FRAME / 2, -P.NEMA17_FRAME / 2,
-                      P.NEMA17_FRAME / 2, -40, 0, 3).fuse(cyl(11, 0, 2)).fuse(
-        cyl(P.NEMA17_SHAFT_D / 2, 0, P.NEMA17_SHAFT_L))
-    ok &= check_no_overlap("NEMA17 dummy vs base", n17, base)
+    # the other motor still fits the same base (fallback)
+    ok &= check_no_overlap(f"{other} motor dummy vs base", make_motor_dummy(other), base)
+    ok &= check_no_overlap(f"{other} motor vs rotor lower ({other})", make_motor_dummy(other), rl_other)
     # roller-to-track gap (analytic) and disc-to-track clearance
     for g in P.GAP_VARIANTS:
         print(f"  gap {g}: roller->track {g:.2f} mm, disc rim->track {P.ROLLER_R + g - P.DISC_R:.2f} mm")
@@ -305,20 +426,21 @@ def main():
     orange = (0.95, 0.6, 0.2)
     ins = inserts[P.OCCLUSION_GAP]
     asm = [(base, grey, 1.0), (ins, orange, 1.0), (rl, blue, 1.0), (ru, blue, 0.35),
-           (hose, red, 1.0), (motor, (0.3, 0.3, 0.32), 1.0)] + [(b, steel, 1.0) for b in bearings]
+           (hose, red, 1.0), (motor, (0.3, 0.3, 0.32), 1.0), (skirt, grey, 0.3)] + \
+        [(b, steel, 1.0) for b in bearings]
     render(os.path.join(OUT_DIR, "pump_assembly.png"), asm,
            title="Pump head (lid off, upper disc translucent)")
     render(os.path.join(OUT_DIR, "pump_top.png"),
            [(ins, orange, 1.0), (rl, blue, 1.0), (hose, red, 1.0)] + [(b, steel, 1.0) for b in bearings]
            + [(base, grey, 1.0)], elev=90, azim=-90, title="Top view: track, rollers, hose")
     exploded = []
-    for i, (s, c) in enumerate([(motor, (0.3, 0.3, 0.32)), (base, grey), (ins, orange), (rl, blue),
+    for i, (s, c) in enumerate([(skirt, grey), (motor, (0.3, 0.3, 0.32)), (base, grey), (ins, orange), (rl, blue),
                                 (fuse_all(bearings + sleeves), steel), (ru, blue), (lid, grey)]):
         e = s.copy()
         e.translate(V(0, 0, i * 22))
         exploded.append((e, c, 1.0))
     render(os.path.join(OUT_DIR, "pump_exploded.png"), exploded, elev=18, azim=-60,
-           title="Exploded: motor, base, track insert, lower rotor, rollers, upper rotor, lid",
+           title="Exploded: skirt, motor, base, track insert, lower rotor, rollers, upper rotor, lid",
            size=(8, 11))
     return ok
 

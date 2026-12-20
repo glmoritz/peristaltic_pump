@@ -54,21 +54,32 @@ CAVITY_Y = 34.0                          # cavity extends to y = -CAVITY_Y (leg 
 HOSE_X = TRACK_R - HOSE_OD / 2           # hose centre-line x in the straight legs
 
 # --------------------------------------------------------------------------
-# Motor (measured 2026-11-25: 38x38x33, 31 mm hole pattern, Ø16.8x11 hub)
+# Motor. Since 2026-12-20 the NEMA 17 42HS40-1204 (motor/README.md); the
+# old 39 mm-class motor turned out to be unipolar. "stock" is kept for reference.
 # --------------------------------------------------------------------------
-MOTOR = "stock"                # "stock" (current 39 mm-class motor) or "nema17"
-MOTOR_FRAME = 38.0
-MOTOR_LEN = 33.0
-MOTOR_HOLE_SPACING = 31.0      # also NEMA 17
-MOTOR_PILOT_POCKET_D = 23.0    # clears the usual Ø22 pilot boss
-MOTOR_PILOT_POCKET_H = 2.5
+MOTOR = "nema17"               # "nema17" (42HS40-1204) or "stock" (old 39 mm-class motor)
+MOTOR_HOLE_SPACING = 31.0      # same on both
+MOTOR_PILOT_POCKET_D = 23.0    # clears the Ø22 pilot boss
+MOTOR_PILOT_POCKET_H = 2.5     # boss is 2.0 high
+# old motor (measured 2026-11-25: 38x38x33, Ø16.8x11 hub)
+STOCK_FRAME = 38.0
+STOCK_LEN = 33.0
 STOCK_HUB_D = 16.8
 STOCK_HUB_H = 11.0
-STOCK_HUB_Z0 = 1.0             # [TBC] gap between motor face and bottom of the hub
-NEMA17_FRAME = 42.3
+STOCK_HUB_Z0 = 1.0             # gap between motor face and bottom of the hub
+# 42HS40-1204 datasheet (motor/42hs40-1204_drawing.png)
+NEMA17_FRAME = 42.3            # 42.2 max on the drawing
+NEMA17_LEN = 40.0              # body, max
+NEMA17_PILOT_D = 22.0
+NEMA17_PILOT_H = 2.0
 NEMA17_SHAFT_D = 5.0
-NEMA17_SHAFT_FLAT = 4.5        # D-flat: distance from flat to opposite side
-NEMA17_SHAFT_L = 22.0
+NEMA17_SHAFT_L = 24.0          # 24 +-1 [TBC: from the face or from the boss top]
+NEMA17_SHAFT_FLAT = 4.5        # [TBC] D-flat: distance from flat to opposite side
+NEMA17_FLAT_L = 15.0           # [TBC] flat length from the tip (0 = round shaft: round
+                               #   bore + 2 grubs). The rotor D-bore only covers this length.
+NEMA17_MOUNT_DEPTH = 4.5       # M3 thread depth in the motor face (M3x8 through the 5 mm plate)
+MOTOR_FRAME = NEMA17_FRAME if MOTOR == "nema17" else STOCK_FRAME
+MOTOR_LEN = NEMA17_LEN if MOTOR == "nema17" else STOCK_LEN
 
 # --------------------------------------------------------------------------
 # Pump head housing
@@ -78,9 +89,6 @@ HOUSING_HALF = 43.0            # outer half-width (86 x 86 square)
 HOUSING_CORNER_R = 6.0
 LID_T = 4.0
 LID_SCREW_XY = 38.5            # 4x M3 at (+-38.5, +-38.5)
-EAR_W = 20.0                   # mounting ears on +-x
-EAR_L = 12.0
-EAR_HOLE = 4.5
 HOSE_SADDLE_W = 6.6            # U-slot in the -y wall that holds the hose legs
 HOSE_SQUEEZE = 0.4             # lid tab presses the hose this much (anti-creep)
 
@@ -102,7 +110,8 @@ LID_BEARING = False            # optional 608 in the lid supporting the rotor to
 # Derived z stack (z = 0 at motor face)
 # --------------------------------------------------------------------------
 Z_FLOOR = PLATE_T
-Z_HUB_TOP = STOCK_HUB_Z0 + STOCK_HUB_H                # 12.0
+Z_HUB_TOP = STOCK_HUB_Z0 + STOCK_HUB_H                # 12.0 (kept for the NEMA 17 too:
+                                                      #   the clamp collar then grips the shaft)
 Z_CLAMP_BOT = Z_FLOOR + FLOOR_GAP                     # 5.8
 Z_DISC1_BOT = Z_HUB_TOP + 0.3                         # 12.3
 Z_DISC1_TOP = Z_DISC1_BOT + DISC_LOWER_T              # 18.3
@@ -113,6 +122,33 @@ Z_DISC2_TOP = Z_DISC2_BOT + DISC_UPPER_T              # 38.9
 Z_HOSE = (Z_DISC1_TOP + Z_DISC2_BOT) / 2              # 26.1 hose centre height
 Z_LID = Z_DISC2_TOP + LID_GAP                         # 39.7 lid underside = wall top
 Z_TOP = Z_LID + LID_T
+
+# --------------------------------------------------------------------------
+# Brick (2026-12-20): a printed skirt under the pump base hides the motor, and
+# the electronics box grows down to the same floor. The unit sits loose in the
+# recess (like the Masterflow) on 4 TPU feet: no screws into the wall.
+# --------------------------------------------------------------------------
+SKIRT_MOTOR_CLR = 3.0          # motor bottom to the floor line
+SKIRT_Z_BOT = -(MOTOR_LEN + SKIRT_MOTOR_CLR)   # -43: bottom of the skirt and of the box
+SKIRT_WALL = 2.5
+SKIRT_DECK_T = 3.0             # deck under the base plate (skirt prints deck-down)
+SKIRT_DECK_HOLE = 48.0         # square opening for the motor body (42.3)
+SKIRT_SCREW_XY = 37.0          # 4x M3 x 10 up through the deck into inserts in the base corners
+SKIRT_CORNER = 8.0             # corner columns (stiffness, feet)
+SKIRT_VENT_W = 2.5             # vertical vent slots high on the +-x walls; the bottom is open
+SKIRT_VENT_Z = (-18.0, -5.0)
+SKIRT_VENT_N = 6
+SKIRT_VENT_PITCH = 7.0
+MOTOR_CABLE_SLOT = (30.0, -30.0, 16.0, 7.0)   # x, z centre, width, height: skirt back wall ->
+                                              #   box back wall; passes a PH-6 plug
+BOX_MOUNT_LOW_X = 12.0         # 2 more M3 x 8 from the box into inserts in skirt bosses
+BOX_MOUNT_LOW_Z = -30.0
+FOOT_D = 12.0                  # TPU feet: pad + press-fit peg
+FOOT_H = 3.0
+FOOT_PEG_D = 5.0
+FOOT_PEG_L = 3.5
+FOOT_HOLE_D = 4.8              # 0.2 mm squeeze on the TPU peg
+FOOT_INSET = 6.0               # foot centre from the outer edges
 
 # --------------------------------------------------------------------------
 # Reservoir (baseline: Masterflow square reservoir ~87 x 78 x 42)
@@ -127,23 +163,36 @@ RES_LID_T = 3.0
 RES_LID_LIP_H = 0.0            # 0 = no lip (the 4 screws locate the lid; a lip would make it unprintable flat)
 RES_SCREW_BOSS_D = 9.0         # inside corner bosses for 4x M3 lid screws
 PICKUP_XY = (RES_X / 2 - 16.0, -(RES_Y / 2 - 16.0))  # pickup corner, nearest the pump
-STRAINER_OD = 16.0             # printed strainer cage the hose end plugs into
-STRAINER_H = 14.0
+# No strainer (2026-12-20): it would clog with algae. The hose end (cut at 45°)
+# stands in a sump, the lowest point of a conical floor, so the dry-out
+# (design.md §6.3) can empty the box and let it dry.
+SUMP_D = 11.0                  # sump around the hose end (hose OD 7)
+SUMP_DEPTH = 1.5               # sump bottom = the inside floor F; the cone starts above it
+FLOOR_SLOPE = 0.035            # cone rise per mm of distance from the sump (2°)
 AC_INLET_D = 20.0              # AC drain hose drops in here (loose fit) [TBC Q14]
 AC_INLET_COLLAR_H = 8.0
 AC_INLET_XY = (-18.0, 8.0)
 VENT_D = 3.0
 
 # Level sensors (non-contact, from sensor_dimensions.png)
-SENSOR_W = 13.2                # body width
-SENSOR_W_EARS = 21.0
-SENSOR_H = 24.1
-SENSOR_T = 7.0
-SENSOR_SENSE_FROM_BOTTOM = 12.0    # [TBC] assumed trip line at mid-body
+# Measured by the user 2026-12-20: body 13.8 x 22.1 x 7.1, ears on the SENSING face,
+# 1.4 thick, holes Ø3.5 at 21 mm. The ears screw straight onto the wall (no clip):
+# M3 x 6 into heat-set inserts in blind bosses inside the wall.
+SENSOR_W = 13.8                # body width
+SENSOR_H = 22.1                # body height (cable out of the bottom)
+SENSOR_T = 7.1                 # thickness, ears included
+SENSOR_EAR_T = 1.4             # ears, flush with the sensing face
+SENSOR_HOLE_PITCH = 21.0       # hole centres
+SENSOR_HOLE_D = 3.5
+SENSOR_HOLE_Z = 12.0           # [TBC] hole centres above the body's bottom edge (read off sensor_dimensions.png)
+SENSOR_EAR_W = SENSOR_HOLE_PITCH + SENSOR_HOLE_D + 3.0   # [TBC] width over the ears
+SENSOR_EAR_H = 9.0             # [TBC] height of the ears (drawing)
+SENSOR_SCREW_L = 6.0           # M3 x 6: 1.4 ear + 4.6 in the insert
+SENSOR_BOSS_D = 8.0            # inside bosses: 2 mm of plastic round the Ø4 insert
+SENSOR_BOSS_DEPTH = 6.5        # inward from the wall's inner face: 2 mm skin behind the insert hole
+SENSOR_SENSE_FROM_BOTTOM = 12.0    # [TBC: cup test] trip line above the body's bottom edge
 SENSOR_L_TRIP_Z = 13.0             # above the INSIDE floor
 SENSOR_H_TRIP_Z = 24.0             # 11 mm above L -> ~68 mL between sensors
-SENSOR_CLIP_SLOT = 10.0            # +-5 mm height adjustment
-SENSOR_CLIP_SCREW_DX = 16.5        # clip screws at +-16.5 mm beside the sensor centre
 SENSOR_L_FACE = ("-y", -15.0)      # L sensor on the -y wall, centred at x = -15
 SENSOR_H_FACE = ("+x", 12.0)       # H sensor on the +x wall, centred at y = +12
 
@@ -177,8 +226,13 @@ PCB_PARTS = _housing_parts()
 PCB_TERMINAL_CENTRE = {j: _terminal_centre(j) for j in ("J1", "J2", "J3")}
 # Cable holes through the side walls: (terminal, wall side, hole diameter, z offset from the
 # terminal centre).
-BOX_CABLE_HOLES = (("J3", -1, 6.0, 0.0), ("J1", +1, 6.5, 0.0), ("J2", +1, 6.0, 0.0))
-BOX_SIDE_GAP = 8.0             # board edge to side wall: room for the lid-screw pillars
-# Lid screws on the side pillars, per side (-1 = sensor side, +1 = PSU/motor side), pump z.
-# Each pillar sits where no terminal (they overhang the board edge) or cable hole is.
-BOX_LID_SCREW_Z = {-1: (-8.0, 37.5), +1: (18.5, 37.5)}
+BOX_SIDE_GAP = 8.0             # board edge to side wall: the wires run up here to the terminals
+BOX_FLOOR_T = 4.5              # the box floor takes the feet pegs
+BOX_XO = PERF_W / 2 + BOX_SIDE_GAP + BOX_WALL  # outer half-width; the skirt matches it
+# External cables come in through the FLOOR (drip-proof), with a zip-tie anchor each:
+# (label, side, hole diameter, x inset from the inner side wall). The motor cable
+# stays inside (MOTOR_CABLE_SLOT). USB-C also opens in the floor, under the ESP32.
+BOX_CABLE_HOLES = (("J3 sensors", -1, 6.5, 13.0), ("J1 PSU", +1, 6.5, 13.0))
+# Lid screws on side pillars, per side, pump z: one above the terminals, one in the
+# space under the board, so the side gaps stay free for the wires.
+BOX_LID_SCREW_Z = {-1: (-35.0, 37.5), +1: (-35.0, 37.5)}

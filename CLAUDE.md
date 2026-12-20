@@ -17,13 +17,18 @@ behind the AC indoor unit.
 - `pump_dimensions.png`: drawing of the Masterflow 20 (low resolution, values
   read in design.md §4.6).
 
-## State (2026-12-18)
+## State (2026-12-20)
 
-- Phase: **prototype v1 fully designed, nothing printed yet. Firmware M1 + M2
+- Phase: **prototype v1 fully designed. The pump head was printed before the
+  NEMA 17 redesign and is reused** (cad/README.md "Reusing the pump head
+  …": add 4 skirt inserts by hand, ears optional; reprint the lower rotor
+  only if the old one does not fit the shaft). Firmware M1 + M2
   done**: local control, simulator, shell, and Wi-Fi portal, MQTT + HA
   discovery, Tasmota-style commands and night mode. It builds for the C3 and
   native_sim; M2 is tested on native_sim against Mosquitto and HA. **M2.2 adds
-  MCUboot + OTA**, tested the same way. Design doc v0.19.
+  MCUboot + OTA**, tested the same way. Design doc v0.20.
+  - **2026-12-20 redesign** (design.md v0.20): NEMA 17 motor, the "brick",
+    no strainer + daytime dry-out. See the bullets below.
   - CAD (`cad/`): pump head, reservoir, and the electronics housing on the
     pump's back wall.
   - Electronics: `docs/electronics.md`. Since 2026-12-18 the board is a
@@ -45,10 +50,19 @@ behind the AC indoor unit.
       USB with the motor energized (USB and buck never meet).
     - Pair F/G carries GND and +5V on its two lines: the builder must beep
       them apart before soldering (the checker prints this note).
-    - All cables go to 5.08 mm screw terminals through the side walls; USB-C
-      exits the bottom. Housing 104 × 35 × 65 mm, which overhangs the 86 mm
-      pump head. Lid-screw pillars are per side (`BOX_LID_SCREW_Z`), placed
-      clear of the terminals, which overhang the board edge.
+    - All cables go to 5.08 mm screw terminals. Since 2026-12-20 the box is
+      103.8 × 35 × 86.7 mm, part of the **brick** (design.md §4.8): PSU and
+      sensor cables come up through the **floor** (zip-tie posts), the motor
+      cable through aligned back-wall slots from the skirt, USB-C through the
+      floor. The board sits at the top with 21.8 mm free under it.
+      Lid-screw pillars at z −35 and 37.5 on both sides, so the side gaps
+      stay free for wires.
+  - **The brick**: `pump_skirt` (open-bottom shell, printed deck-down) hides
+    the motor under the base: 4 × M3 × 10 up into base-corner inserts, vent
+    slots, and the pump's drain hole continues through it. Box bolts with 4 ×
+    M3 × 8 (2 pump, 2 skirt). 4 TPU feet (`foot_tpu`). It **sits loose** in
+    the recess like the Masterflow (user, 2026-12-20): no ears, no motor
+    damper (a damper would move the rotor against the track).
   - LEGO-style assembly instructions: `docs/assembly/`, as a PDF and PNG
     pages.
 - Build everything with `cad/build.sh` (headless FreeCAD, ~2 min). It
@@ -69,27 +83,29 @@ behind the AC indoor unit.
   - the motor interface is part of the lower rotor disc, with `stock` and
     `nema17` variants;
   - there are 3 track inserts (gaps 2.4 / 2.6 / 2.8);
-  - the reservoir has a dip-tube pickup through the lid, a strainer cage,
-    clip-mounted sensors at 13 / 24 mm, and **~3 min overflow margin**.
-- CAD assumptions to verify on the bench: `STOCK_HUB_Z0` (measure motor face
-  → top of hub; 12.0 is assumed), the heat-set insert hole sizes, and the
-  sensor trip line.
-- Measured so far:
-  - **motor 38 × 38 × 33 mm**: 39 mm class, so the torque margin is thin
-    → the rotor pitch radius was reduced to 16 mm; see design.md §3.3;
-  - **bearings 608 confirmed**;
-  - **driver: 16-pin StepStick with micropot**.
-- Motor details:
-  - **31 mm square hole pattern** (43.5 mm diagonal), which is
-    NEMA 17-compatible;
-  - a **Ø16.8 × 11 mm hub with a set screw** on the shaft → the rotor uses an
-    interchangeable clamp hub insert;
-  - **no current rating** → estimate it from the coil resistance and tune on
-    the bench.
-- If the motor is too weak, **the user will buy a NEMA 17**. Keep the mount,
-  the base pocket (42.3 mm) and the hub insert swappable.
-- **The CAD is unblocked.** Nice to have: coil resistance (Q1), the rest of
-  Q2 (supply range, model, wire colours), driver pin labels (Q11).
+  - the reservoir has a dip-tube pickup through the lid, **no strainer**
+    (user: it clogs with algae), a **2° conical floor to a Ø11 × 1.5 sump**
+    under the 45°-cut hose end (below L 60 mL), sensors at 13 / 24 mm, and
+    **~3 min overflow margin**.
+  - **Sensors are screwed on by their own ears** (2026-12-20, Q18): body
+    13.8 × 22.1 × 7.1, ears on the sensing face, 1.4 thick, Ø3.5 at 21 mm.
+    M3 × 6 into inserts pressed from outside into blind teardrop bosses.
+    No clip, no height adjustment: the cup-test trip height (Q15,
+    `SENSOR_SENSE_FROM_BOTTOM`, 12 assumed) is needed before printing.
+- CAD assumptions to verify on the bench: the NEMA 17 shaft flat (4.5 mm,
+  ≥ 15 mm long, `NEMA17_FLAT_L`; 0 = round), the heat-set insert hole sizes,
+  and the sensor trip line.
+- Measured so far: **bearings 608 confirmed**; **driver: 16-pin StepStick
+  with micropot**.
+- **Motor (2026-12-20): NEMA 17 42HS40-1204** (`motor/README.md`, listing
+  pictures saved there): 1.2 A, 2.5 Ω, 5 mH, 0.45 N·m, 40 mm body, Ø5 × 24
+  shaft. The old 39 mm motor was **unipolar** (unusable). Run 0.8 A RMS
+  (VREF 1.13 V), ≤ 1.0 A. The user first quoted a "2 A, 48 N·cm" listing;
+  the saved page is the 1.2 A variant. `MOTOR = "nema17"`, rotor
+  `pump_rotor_lower_nema17` (D-bore over the flat only, 1 × M3 × 12 grub).
+- Nice to have: the rest of Q2 (supply range, model, wire colours), driver
+  pin labels (Q11). **Q15 (sensor trip height) blocks printing the
+  reservoir.**
 - **Sensor output measured (Q2, 2026-12-18)**: high = dry, low = wet at a
   5 V supply (PNP-NC or push-pull, not NPN). Interface: 10k series, 20k to
   GND, 100 nF, **no pull-up** (RPL/RPH removed). Firmware `GPIO_ACTIVE_LOW`
@@ -99,6 +115,11 @@ behind the AC indoor unit.
   the spigot); see design.md §4.6. The pump head is a separate block joined
   only by the hose.
 - Firmware (`firmware/`, README there), on **Zephyr v4.5.0**:
+  - **DRY state (2026-12-20)**: after IDLE lasts `t_dry_delay_s` (1 h)
+    outside the night window, pump `v_dry_ml` (60) at `q_dry_mlh` (1500) so
+    the reservoir dries (algae). Once per dry spell; L wet → FILL; night →
+    abort. `v_below_l_ml` default 50 → 35 (below L is now 60 mL). 9 ztests
+    pass, incl. 3 dry-out ones. HA state enum has `dry`.
   - Follows `workspace/docs/firmware-guidelines.md` (outer repo):
     - init-only `main.c`;
     - the control thread `ctl_task.c` runs a 100 ms `k_timer` cycle: inputs →
@@ -155,8 +176,9 @@ behind the AC indoor unit.
       works. Check the result in HA's `.storage/core.entity_registry` and the
       `states` table of `home-assistant_v2.db`.
 - Next steps:
-  1. The user prints and tests the pump head (torque test, choose the gap
-     insert) and the reservoir (watertightness). Feed the results back into
+  1. The user prints the skirt and feet, tests the pump head (torque test,
+     choose the gap insert), does the sensor cup test (Q15), then prints
+     the reservoir (watertightness). Feed the results back into
      `params.py` and design.md.
   2. The user cuts and solders the board (docs/electronics.md §1, §4).
      Still [TBC]: lines F and G must not beep together, the SuperMini row

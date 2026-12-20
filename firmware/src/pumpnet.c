@@ -130,7 +130,7 @@ static const struct ent ents[] = {
 	 "measurement", "mdi:progress-wrench", NULL},
 	{C_SENSOR, "state", "Controller state", "stat:STATE", NULL, NULL, "enum", NULL,
 	 "mdi:state-machine",
-	 "\"ops\":[\"idle\",\"fill\",\"drain\",\"emergency\",\"sensor_fault\"]"},
+	 "\"ops\":[\"idle\",\"fill\",\"drain\",\"emergency\",\"sensor_fault\",\"dry\"]"},
 	{C_SENSOR, "boosts", "Boosts", "tele:SENSOR", "boosts", NULL, NULL, "total_increasing",
 	 "mdi:arrow-up-bold", DIAG},
 	{C_SENSOR, "emergencies", "Emergencies", "tele:SENSOR", "emergencies", NULL, NULL,

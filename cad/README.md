@@ -22,9 +22,10 @@ named `ref_*` are reference parts and are not printed.
 |------|------|
 | `params.py` | all dimensions (mirrors `docs/design.md`) |
 | `cadlib.py` | primitives, export, interference checks, matplotlib preview renderer |
-| `pump.py` | pump head: base, track inserts, rotor, sleeves, lid |
-| `reservoir.py` | reservoir: body, lid, strainer cage, sensor clip |
-| `electronics.py` | electronics housing (box + lid) bolted to the pump's back wall; perfboard stand-in |
+| `pump.py` | pump head: base, track inserts, rotor, sleeves, lid, the motor skirt and the TPU feet |
+| `reservoir.py` | reservoir: body (conical floor and sump, sensor bosses), lid |
+| `electronics.py` | electronics housing (box + lid) bolted to the pump's back wall and the skirt; perfboard stand-in |
+| `schematic.py` | schematic drawn from the board netlist and checked against it (same parts, same nets) → `docs/electronics/schematic.png` + `.pdf` (host Python) |
 | `stripboard.py` | board layout for the breadboard-style board (data + connectivity/DRC check) → both-side drawings and build tables in `docs/electronics/` (host Python; also feeds `params.PCB_PARTS`) |
 | `guiutil.py` | GUI helpers: camera direction, render a scene to PNG |
 | `instructions.py` | renders the assembly steps and part thumbnails in FreeCAD (GUI, off-screen) |
@@ -48,8 +49,10 @@ named `ref_*` are reference parts and are not printed.
 | Part | Qty | Orientation / notes |
 |------|-----|---------------------|
 | `pump_base` | 1 | floor down. Motor bolts underneath, rotor and track sit inside |
+| `pump_skirt` | 1 | **deck down** (upside down): no supports. Hides the motor; open bottom, vent slots |
+| `foot_tpu` | 4 | **TPU**, pad down. 2 press into the skirt, 2 into the electronics box |
 | `pump_track_insert_gap2p4` / `2p6` / `2p8` | 1 each | upright. Print all three for the first test; the dimples on the +x leg mark 1 / 2 / 3 |
-| `pump_rotor_lower_stock` | 1 | **disc face down** (clamp up). Use `…_nema17` if the motor is swapped |
+| `pump_rotor_lower_nema17` | 1 | **disc face down** (clamp up). `…_stock` is for the old 39 mm motor (unused) |
 | `pump_rotor_upper` | 1 | flat face down (countersinks on the bed are fine at 45°, bosses up) |
 | `pump_axle_sleeve` | 3 | flange down. Fine layers; it must slide into the 608 bore (Ø7.95) |
 | `pump_lid` | 1 | top face down (hose tabs up) |
@@ -61,25 +64,33 @@ named `ref_*` are reference parts and are not printed.
 | 608 bearing (8×22×7) | 6 | 3 rollers × 2 stacked |
 | M4 × 25 countersunk (DIN 7991) | 3 | roller axles |
 | M4 heat-set insert (Ø5.6 hole) | 3 | lower rotor disc |
-| M3 grub screw × 8 + M3 nut | 2 + 2 | rotor clamp on the motor hub (captive nuts) |
-| M3 × 8 | 4 | motor → base (31 mm square) |
+| M3 × 12 grub screw + M3 nut | 1 + 1 | rotor clamp on the NEMA 17 shaft flat (captive nut). Old motor: 2 × M3 × 8 on its hub |
+| M3 × 8 | 4 | motor → base (31 mm square; 3 mm into the motor's 4.5 mm threads, so not longer) |
 | M3 × 10 + M3 heat-set insert | 4 + 4 | lid |
+| M3 × 10 + M3 heat-set insert | 4 + 4 | skirt → base corners (inserts in the base's underside) |
+| M3 heat-set insert | 2 | skirt back-wall bosses (the electronics box screws into them) |
 | 4×7 silicone hose | 1 run | continuous from the reservoir pickup to the drain |
 
 ### Assembly
 
 1. Press the M3 heat-set inserts into the 4 wall tops of the base, and the M4
    inserts into the lower rotor disc (from the top face).
-2. Bolt the motor under the base with 4× M3×8. Its Ø22 boss sits in the
-   Ø23 × 2.5 pocket.
+2. Bolt the motor under the base with 4× M3×8, connector towards the back
+   (+y). Its Ø22 boss sits in the Ø23 × 2.5 pocket.
+2a. Press 4 M3 inserts into the corners of the base's underside and 2 into
+   the skirt's back bosses. Pass the motor cable out through the slot in the
+   skirt's back wall, fit the skirt under the base and screw it with
+   4× M3×10 from below (long 2.5 mm hex key through the open bottom). Press
+   2 TPU feet into its front corners.
 3. Rollers: for each one, slide a sleeve (flange down) through 2 stacked 608
    bearings and stand it on an M4 insert.
 4. Put the upper disc on (its bosses go on the top bearings' inner races) and
    tighten the 3× M4 countersunk bolts until the rollers spin freely with no
    axial play.
-5. Drop the nuts into the slots under the clamp, slide the rotor over the motor
-   hub, and tighten the 2 grub screws through the Ø4 access hole in the -y
-   wall, rotating the rotor between them.
+5. Drop the nut into the slot under the clamp. Turn the motor shaft so its
+   flat faces the -y wall, slide the rotor down over it (the bore is D-shaped
+   over the flat's length, `NEMA17_FLAT_L`), and tighten the grub screw onto
+   the flat through the Ø4 access hole in the -y wall.
 6. Drop in a track insert (start with **2.6**). Lay the hose around the
    rollers. Its legs go into the two U-saddles in the -y wall, with the
    **inlet on the -x side if the motor turns counter-clockwise when seen from
@@ -91,6 +102,30 @@ named `ref_*` are reference parts and are not printed.
 on the upper disc with a kitchen scale; T = F · 0.1 m. Swap the 2.4 / 2.6 /
 2.8 inserts and keep the loosest one that does not slip against the 0.4 m
 lift.
+
+### Reusing the pump head printed before the NEMA 17 redesign
+
+The pump head was first printed from commit `8b4d810` (before 2026-12-20).
+Compared with the current files:
+
+| Part | Reuse |
+|------|-------|
+| `pump_track_insert_gap2p4` / `2p6` / `2p8`, `pump_rotor_upper`, `pump_axle_sleeve`, `pump_lid` | **as printed**: the STLs are identical |
+| `pump_base` | **as printed, plus 2 changes by hand** (below) |
+| `pump_rotor_lower_*` | **reprint `pump_rotor_lower_nema17` when needed**. The old `…_stock` cannot take a Ø5 shaft. The old `…_nema17` has the D-bore over its whole 12.5 mm clamp, so it fits only if the shaft flat runs ≥ ~18.5 mm from the tip; check that when the motor arrives |
+
+Motor mount (31 mm square, Ø23 pocket), drain hole, hose saddles, grub
+access and the box inserts did not change. The old base differs in two
+places:
+
+1. **No inserts underneath for the skirt.** The corners are solid, so add
+   them by hand: print the skirt, set it under the base, and use its 4 deck
+   holes as a drill guide. Drill Ø3 about 6 mm deep, open to Ø4, and press
+   in M3 heat-set inserts. The holes are at (±37, ±37), 6 mm in from each
+   outer edge.
+2. **Mounting ears on ±x** (z 0…5, out to x = ±55). They clear the skirt
+   (which is below them) but stand ~3 mm proud of the brick's sides. Cut
+   them off flush, or leave them.
 
 ## Reservoir
 
@@ -104,28 +139,29 @@ lift.
 |------|-----|---------------------|
 | `reservoir_body` | 1 | floor down. **Watertight walls: use ≥ 5 perimeters (the 2 mm wall is fully perimeters), 100 % infill on the floor**, and test-fill it with water before use |
 | `reservoir_lid` | 1 | flat side on the bed, collars up. No supports needed |
-| `reservoir_strainer` | 1 | socket up |
-| `reservoir_sensor_clip` | 2 | flat plate on the bed |
 
 ### Hardware
 
 | Item | Qty | Use |
 |------|-----|-----|
 | M3 × 8 + M3 heat-set insert | 4 + 4 | lid → corner columns |
-| M3 × 8 + M3 heat-set insert | 4 + 4 | sensor clips → wall bosses (blind, the wall is not pierced) |
+| M3 × 6 + M3 heat-set insert | 4 + 4 | sensor ears → wall (inserts pressed in from outside into blind bosses; the wall is not pierced) |
 
 ### Notes
 
-- The sensors sit flat against the 2 mm wall: **L on the -y wall, H on the
-  +x wall**. Their trip lines are at 13 / 24 mm above the inside floor. The
-  clip slots give ±5 mm of adjustment once you find the sensor's real trip
-  line.
+- The sensors are screwed on by their own ears, which are flush with the
+  sensing face, so that face sits flat on the 2 mm wall: **L on the -y wall,
+  H on the +x wall**. Their trip lines are at 13 / 24 mm above the inside
+  floor. There is no height adjustment: set `SENSOR_SENSE_FROM_BOTTOM` from
+  the cup test **before printing** the body.
 - Measured from the model:
   - 65 mL between L and H;
-  - 77 mL that is always wet below L;
+  - 60 mL below L, which the daytime dry-out pumps out (design.md §6.3);
   - only **~80 mL (≈ 3 min at 1.5 L/h) between H and the lid**.
-- The pickup hose enters through the lid collar and plugs into the strainer
-  cage. Nothing passes through the walls below the water line.
+- The pickup hose enters through the lid collar; its end, cut at 45°, stands
+  in a Ø11 × 1.5 mm sump. The floor is a 2° cone rising from that sump, so
+  everything drains to the pickup. There is no strainer (it would clog with
+  algae). Nothing passes through the walls below the water line.
 
 ## Electronics housing
 
@@ -136,8 +172,9 @@ lift.
 | `electronics_box` | 1 | back face (the face against the pump) on the bed |
 | `electronics_lid` | 1 | flat on the bed |
 
-Hardware: 2× M3 × 8 (box → pump inserts), 4× M2 × 6 self-tapping (board →
-studs), 4× M3 × 10 + 4 M3 heat-set inserts (lid). Wiring, BOM and bring-up:
+Hardware: 4× M3 × 8 (box → 2 pump inserts + 2 skirt inserts), 4× M2 × 6
+self-tapping (board → studs), 4× M3 × 10 + 4 M3 heat-set inserts (lid),
+2 small zip ties (PSU and sensor cables to the floor posts). Wiring, BOM and bring-up:
 [docs/electronics.md](../docs/electronics.md).
 
 ## Assembly instructions

@@ -92,11 +92,22 @@
  *
  * ==== When there is no water: IDLE ===========================================
  *
- * In FILL with L dry, the motor is stopped (IDLE) after v_below_l_ml (50 of
- * the 77 mL below L) has been pumped, or after t_idle_s, whichever first.
- * That is "the AC is off": we stop before the pickup draws air. q̂ is
- * multiplied by idle_factor (0.7), and the pump restarts in FILL at
- * k_lo * q̂ when L is wet again.
+ * In FILL with L dry, the motor is stopped (IDLE) after v_below_l_ml (35 of
+ * the 60 mL below L) has been pumped, or after t_idle_s, whichever first.
+ * That is "the AC is off": we stop before the pickup draws air, which
+ * gurgles. q̂ is multiplied by idle_factor (0.7), and the pump restarts in
+ * FILL at k_lo * q̂ when L is wet again.
+ *
+ * ==== ...and then dry it out: DRY ============================================
+ *
+ * Water left standing in the dark grows algae. So once IDLE has lasted
+ * t_dry_delay_s (1 h) outside the night window, DRY pumps v_dry_ml (60 mL,
+ * more than is left: the end is air) at q_dry_mlh. The conical floor sends
+ * everything to the sump under the pickup, and the box dries out until the
+ * AC runs again. The gurgle of the last millilitres happens in daytime only:
+ * DRY waits for the night window to end and gives up if it starts. Once is
+ * enough per dry spell (dried, cleared when L is wet again). If L gets wet
+ * during DRY, the AC is back: FILL as usual. q̂ is not touched.
  *
  * ==== Numbers ===============================================================
  *
@@ -157,6 +168,9 @@ void ctl_params_default(struct ctl_params *p)
 		.t_fail_s = CONFIG_PUMP_DEF_T_FAIL_S,
 		.v_below_l_ml = CONFIG_PUMP_DEF_V_BELOW_L_ML,
 		.t_idle_s = CONFIG_PUMP_DEF_T_IDLE_S,
+		.v_dry_ml = CONFIG_PUMP_DEF_V_DRY_ML,
+		.q_dry_mlh = CONFIG_PUMP_DEF_Q_DRY_MLH,
+		.t_dry_delay_s = CONFIG_PUMP_DEF_T_DRY_DELAY_S,
 		.t_sensor_fault_s = CONFIG_PUMP_DEF_T_SENSOR_FAULT_S,
 	};
 }
@@ -169,6 +183,7 @@ const char *ctl_state_name(enum ctl_state s)
 		[CTL_DRAIN] = "drain",
 		[CTL_EMERGENCY] = "emergency",
 		[CTL_SENSOR_FAULT] = "sensor_fault",
+		[CTL_DRY] = "dry",
 	};
 
 	return ((uint32_t)s < (uint32_t)CTL_STATE_COUNT) ? names[s] : "?";
@@ -228,6 +243,9 @@ static void enter(struct ctl *c, enum ctl_state s, int64_t now_ms)
 	case CTL_EMERGENCY:
 		c->fall.valid = false;
 		c->events |= CTL_EV_EMERGENCY;
+		break;
+	case CTL_DRY:
+		c->pumped_dry_ul = c->pumped_now_ul;
 		break;
 	default:
 		/* IDLE, SENSOR_FAULT: nothing to reset */
@@ -360,6 +378,10 @@ void ctl_step(struct ctl *c, const struct ctl_in *in, struct ctl_out *out)
 		c->t_low_dry_ms = now;
 		c->pumped_low_dry_ul = in->pumped_ul;
 	}
+	if (in->low_is_wet) {
+		c->dried = false; /* water again: the next dry spell gets a dry-out */
+	}
+	c->pumped_now_ul = in->pumped_ul;
 
 	/*
 	 * ---- Sensor plausibility ---------------------------------------------
@@ -394,8 +416,27 @@ void ctl_step(struct ctl *c, const struct ctl_in *in, struct ctl_out *out)
 			enter(c, CTL_DRAIN, now);
 		} else if (in->low_is_wet) {
 			enter(c, CTL_FILL, now);
+		} else if (!c->dried && (p->v_dry_ml > 0) && !in->night_active &&
+			   (now - c->t_state_ms >= seconds_ms(p->t_dry_delay_s))) {
+			/* The AC has been off a while, and it is daytime: dry out. */
+			enter(c, CTL_DRY, now);
 		} else {
 			/* still no water */
+		}
+		break;
+
+	case CTL_DRY:
+		if (in->low_is_wet) {
+			/* The AC is back. */
+			enter(c, in->high_is_wet ? CTL_DRAIN : CTL_FILL, now);
+		} else if (in->night_active) {
+			/* Never gurgle at night: try again when the night window ends. */
+			enter(c, CTL_IDLE, now);
+		} else if (in->pumped_ul - c->pumped_dry_ul >= (int64_t)p->v_dry_ml * UL_PER_ML) {
+			c->dried = true;
+			enter(c, CTL_IDLE, now);
+		} else {
+			/* emptying the bottom of the reservoir */
 		}
 		break;
 
@@ -419,7 +460,8 @@ void ctl_step(struct ctl *c, const struct ctl_in *in, struct ctl_out *out)
 			    (now - MAX(c->t_low_dry_ms, c->t_state_ms) >= seconds_ms(p->t_idle_s)))) {
 			/*
 			 * Inflow below k_lo * q̂, or the AC is off. Stop before the
-			 * 77 mL under L is gone and the pickup draws air.
+			 * 60 mL under L is gone and the pickup draws air (DRY
+			 * empties it later, in daytime).
 			 */
 			scale_qhat(c, p->idle_factor);
 			enter(c, CTL_IDLE, now);
@@ -517,6 +559,9 @@ void ctl_step(struct ctl *c, const struct ctl_in *in, struct ctl_out *out)
 	case CTL_SENSOR_FAULT:
 		/* Only H is trusted: safe speed while it is wet, else about q̂. */
 		out->flow_cmd_mlh = in->high_is_wet ? p->q_safe_mlh : ctl_q_hat_mlh(c);
+		break;
+	case CTL_DRY:
+		out->flow_cmd_mlh = p->q_dry_mlh;
 		break;
 	case CTL_IDLE:
 	default:
