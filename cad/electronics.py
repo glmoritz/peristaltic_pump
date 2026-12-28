@@ -108,8 +108,8 @@ def make_box():
     # USB-C opening in the bottom wall, under the ESP32's port (USB-C points down)
     uc, _ = part_center_u("U1")
     xc, _ = uv(uc, 0)
-    y_usb = Y_BOARD_F + 9.0
-    s = s.cut(box(xc - 7.0, xc + 7.0, y_usb - 5.0, y_usb + 5.0, Z_BOT - 1, ZI0 + 1))
+    uw, uy0, uy1 = P.BOX_USB_SLOT
+    s = s.cut(box(xc - uw / 2, xc + uw / 2, Y_BOARD_F + uy0, Y_BOARD_F + uy1, Z_BOT - 1, ZI0 + 1))
     return s.removeSplitter()
 
 

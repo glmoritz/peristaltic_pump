@@ -360,8 +360,8 @@ def build():
     gnd((358, 80))
     terminal("J2", "motor", 378, 94, 398, 136,
              [("2B", 130, "M2B"), ("2A", 120, "M2A"), ("1A", 110, "M1A"), ("1B", 100, "M1B")],
-             side="L", poles={"2A": 1, "1B": 2, "1A": 3, "2B": 4})
-    note(388, 84, "(n) = pole from the bottom", fontsize=6.0, color="#555")
+             side="L", poles={"1B": 1, "1A": 2, "2A": 3, "2B": 4})
+    note(388, 84, "(n) = pin from the bottom", fontsize=6.0, color="#555")
     note(388, 80, "coil A: 1A–1B, coil B: 2A–2B", fontsize=6.0, color="#555")
 
     # ---- level sensors -------------------------------------------------------
@@ -401,7 +401,7 @@ def build():
         "• JP1 on: the buck powers the ESP32. JP1 off: the ESP32 runs from USB only",
         "   (never run with JP1 off and USB unplugged: the TMC's 3V3 logic would be off).",
         "• Unused GPIOs: 2, 8, 9 are strapping pins (8 = on-board LED); 3, 6, 20 are spare.",
-        "• Hole positions of every part: docs/electronics/stripboard_tables.md.",
+        "• Hole positions of every part: docs/electronics/soldering_guide.pdf.",
     ]
     for k, s in enumerate(notes):
         note(212, 56 - k * 5.4, s, ha="left", fontsize=7.6 if k == 0 else 6.9,

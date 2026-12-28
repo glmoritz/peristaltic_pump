@@ -225,7 +225,7 @@ OVF_HALL_RELEASE_MT = (33.0, 5.0)  # A3144 release field, highest and lowest [TB
 # Electronics: perfboard + housing bolted to the pump head's +y (back) wall
 # --------------------------------------------------------------------------
 import stripboard as _sb  # noqa: E402
-PERF_W = _sb.BOARD_W           # 10 x 10 cm breadboard-style board cut to 82.8 x 54.2 (cad/stripboard.py),
+PERF_W = _sb.BOARD_W           # 10 x 10 cm breadboard-style board cut to 82.8 x 55.9 (cad/stripboard.py),
 PERF_H = _sb.BOARD_H           #   landscape: u along x, v along z
 PERF_T = 1.6
 PERF_HOLES = _sb.MOUNT_HOLES   # M2 mounting holes (u, v), drilled after cutting the board
@@ -253,6 +253,10 @@ PCB_TERMINAL_CENTRE = {j: _terminal_centre(j) for j in ("J1", "J2", "J3")}
 # terminal centre).
 BOX_SIDE_GAP = 8.0             # board edge to side wall: the wires run up here to the terminals
 BOX_FLOOR_T = 4.5              # the box floor takes the feet pegs
+# USB-C opening in the floor: (width, from, to), the last two measured from the board's
+# component face. The port's centre is ~13.8 on standard sockets (8.5 socket + 2.5 pin
+# spacer + 1.2 board + half the connector), ~9.5 on low-profile ones: both fit.
+BOX_USB_SLOT = (14.0, 5.0, 19.0)
 BOX_XO = PERF_W / 2 + BOX_SIDE_GAP + BOX_WALL  # outer half-width; the skirt matches it
 # External cables come in through the FLOOR (drip-proof), with a zip-tie anchor each:
 # (label, side, hole diameter, x inset from the inner side wall). The motor cable

@@ -365,7 +365,7 @@ def main():
 
     el_s = "Electronics"
     step(el_s, "Solder the board", [], [((0, 0, 0), board_items)], [("board", 1)],
-         "Cut the board to 82.8 x 55.9 mm, then solder by following docs/electronics.md (bridges, low parts, then sockets). "
+         "Follow docs/electronics/soldering_guide.pdf: 9 steps, every pad named. Nothing is wired on the copper side. "
          "Set the buck to 5.0 V BEFORE fitting the ESP32 and the sensors.", look=(-0.25, -1.0, -0.35))
     pump_full = [(base, GREY), (motor, DARK), (plid, GREY)] + [(s, STEEL) for s in lid_screws] + skirt_items
     step(el_s, "Box on the pump", pump_full,
@@ -386,7 +386,7 @@ def main():
          [("elid", 1), ("m3x10", 4)],
          "Sensor cable (left) and PSU cable (right) come up through the holes in the floor: zip-tie each "
          "to the post beside its hole, then run it up the side to J3 / J1. The motor cable, already inside, "
-         "goes up the right side to J2. Leave a drip loop in each outside cable.", look=BACK)
+         "goes up the right side and plugs onto J2 (one coil on the lower two pins, the other on the upper two). Leave a drip loop in each outside cable.", look=BACK)
 
     # ---------------------------------------------------------------- render
     manifest = {"steps": [], "thumbs": {}}

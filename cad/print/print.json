@@ -1,0 +1,152 @@
+{
+  "profile": "bambu/X1C_0.4_PETG_black.config",
+  "parts": {
+    "pump_rotor_lower_nema17": {
+      "rotate_x_deg": 180,
+      "note": "disc face down, clamp up",
+      "bambu": {
+        "wall_loops": 6,
+        "sparse_infill_density": "100%",
+        "sparse_infill_pattern": "zig-zag"
+      }
+    },
+    "pump_skirt": {
+      "rotate_x_deg": 180,
+      "note": "deck down",
+      "bambu": {
+        "wall_loops": 4,
+        "sparse_infill_density": "100%",
+        "sparse_infill_pattern": "zig-zag",
+        "brim_type": "outer_only",
+        "brim_width": 5
+      }
+    },
+    "electronics_box": {
+      "rotate_x_deg": 90,
+      "note": "back face (against the pump) down; carries 2 of the 4 feet",
+      "bambu": {
+        "wall_loops": 4,
+        "sparse_infill_density": "100%",
+        "sparse_infill_pattern": "zig-zag",
+        "brim_type": "outer_only",
+        "brim_width": 5
+      }
+    },
+    "electronics_lid": {
+      "rotate_x_deg": 90,
+      "note": "flat; no load",
+      "bambu": {
+        "wall_loops": 3,
+        "sparse_infill_density": "40%",
+        "brim_type": "outer_only",
+        "brim_width": 5
+      }
+    },
+    "foot_tpu": {
+      "rotate_x_deg": 0,
+      "note": "pad down, peg up",
+      "bambu": {
+        "wall_loops": 4,
+        "sparse_infill_density": "100%",
+        "sparse_infill_pattern": "zig-zag"
+      }
+    },
+    "reservoir_body": {
+      "rotate_x_deg": 0,
+      "note": "floor down; watertight",
+      "bambu": {
+        "wall_loops": 6,
+        "sparse_infill_density": "100%",
+        "sparse_infill_pattern": "zig-zag",
+        "brim_type": "outer_only",
+        "brim_width": 5
+      }
+    },
+    "reservoir_lid": {
+      "rotate_x_deg": 0,
+      "note": "flat side down, collars up",
+      "bambu": {
+        "wall_loops": 4,
+        "sparse_infill_density": "40%",
+        "brim_type": "outer_only",
+        "brim_width": 5
+      }
+    },
+    "overflow_blank": {
+      "rotate_x_deg": 0,
+      "note": "flat",
+      "bambu": {
+        "wall_loops": 4,
+        "sparse_infill_density": "100%",
+        "sparse_infill_pattern": "zig-zag"
+      }
+    }
+  },
+  "plates": {
+    "rotor": {
+      "note": "lower rotor for the NEMA 17, solid. Print first: checks the shaft fit",
+      "parts": [
+        "pump_rotor_lower_nema17"
+      ]
+    },
+    "brick": {
+      "note": "motor skirt, electronics box and lid",
+      "parts": [
+        "pump_skirt",
+        "electronics_box",
+        "electronics_lid"
+      ]
+    },
+    "feet-tpu": {
+      "note": "4 TPU feet",
+      "profile": "bambu/X1C_0.4_TPU.config",
+      "parts": [
+        {
+          "name": "foot_1",
+          "volumes": [
+            [
+              "foot_tpu",
+              1
+            ]
+          ]
+        },
+        {
+          "name": "foot_2",
+          "volumes": [
+            [
+              "foot_tpu",
+              1
+            ]
+          ]
+        },
+        {
+          "name": "foot_3",
+          "volumes": [
+            [
+              "foot_tpu",
+              1
+            ]
+          ]
+        },
+        {
+          "name": "foot_4",
+          "volumes": [
+            [
+              "foot_tpu",
+              1
+            ]
+          ]
+        }
+      ]
+    },
+    "reservoir": {
+      "note": "reservoir, lid and overflow cover",
+      "blocked": "measure the sensor trip height first (design.md Q15)",
+      "parts": [
+        "reservoir_body",
+        "reservoir_lid",
+        "overflow_blank"
+      ]
+    }
+  }
+}
