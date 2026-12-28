@@ -2,6 +2,10 @@
 
 > **Old version**, kept for a board that is already soldered. Start at the
 > [README](README.md). The current board is in [electronics.md](../../electronics.md).
+>
+> To find a fault, use the [debug guide](debug_guide.pdf). In this text holes are
+> written without a dash (D1 can be a hole or the diode), and three nets have
+> older names: J1+ is now 19V_IN, VPROT is 19V_FUSE, OUT_L/H are SENS_L/H.
 
 Companion to [design.md](../../design.md) §5 (electronics concept) and §6
 (control). The build steps with pictures are in

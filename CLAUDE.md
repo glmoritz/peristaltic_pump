@@ -45,9 +45,12 @@ behind the AC indoor unit.
       solder. 21 jumpers. 19 V stays in the right half; rails F/W GND, G/V
       3V3, M +5 V. New row = old row + 2.
     - The user **already soldered a board to the previous layout** and may save
-      it: `docs/electronics/old_board/` (frozen copy + checklist, from commit
-      307416a). Same nets, firmware and box; hole names and J2 order differ.
-      Ask which board they mean before naming a hole.
+      it: `docs/electronics/old_board/`, with **`debug_guide.pdf`** (every
+      drawing with net names). They soldered the last old version (commit
+      307416a, buck IN+ in I10). Same nets, firmware and box; hole names and
+      J2 order differ. Ask which board they mean before naming a hole.
+      Generator: `python3 cad/old_board/debug_guide.py` (~10 s); its
+      `layout.py` is frozen. There, holes have a dash (D-1), parts do not (D1).
     - It is laid out hole by hole in `cad/stripboard.py` (name kept): the
       data and the checker, which enforces those rules. Run
       `python3 cad/stripboard.py` after any change; it also redraws
