@@ -11,9 +11,10 @@ Zephyr v4.5.0 application for the ESP32-C3 SuperMini on the pump perfboard
 - M2.1: restructured to the workspace firmware guidelines: init-only
   main, a deterministic control thread, fixed point (libfixmath) instead of
   float, every constant in Kconfig, ztest.
-- M2.2 (this): MCUboot and over-the-air updates, announced over MQTT and
+- M2.2: MCUboot and over-the-air updates, announced over MQTT and
   downloaded over HTTP.
-- Next: the TMC2209 UART module (M3).
+- M3, started: TMC2209 registers over UART, for diagnostics (`tmc`, below).
+  Next: current setting, StallGuard, driver faults to HA.
 
 ## Layout
 
@@ -188,10 +189,11 @@ corrected at once:
 There are only ~81 mL above H before the overflow (about 3 min at
 1.5 L/h), so a wet H is handled quickly:
 
-1. While H is wet, DRAIN pumps `k_hwet`·q̂ [2×].
+1. While H is wet, DRAIN pumps `k_hwet`·q̂ [2×], at least `q_safe_mlh` [3 L/h],
+   with the fast ramp.
 2. H still wet after `t_drain_s` [60 s]: q̂ ×= `boost_factor` [1.5], at
-   most `max_boosts` [1] times.
-3. Still wet `t_drain_s` after that: **EMERGENCY**, full speed
+   most `max_boosts` [0] times.
+3. Still wet: **EMERGENCY**, full speed
    (`q_emerg_mlh` [12 L/h], fast ramp) until L is dry. The fall measured
    there is blended into q̂ as usual.
 4. Still wet `t_fail_s` [45 s] at full speed: the pump cannot move water
@@ -232,7 +234,8 @@ not needed for it.
 
 - FILL ends when that bound reaches `v_fill_max_ml` [15 mL], so **H is seldom
   reached** and the level moves in a narrow band above L.
-- In DRAIN the flow rises smoothly as the bound approaches the lid.
+- In DRAIN the flow rises smoothly as the bound approaches the lid. It also
+  rises when DRAIN lasts longer than 2 min, because gulps can fool the bound.
 - q̂ is measured over whole cycles, L wet edge to L wet edge: the level is the
   same at both ends, so `q_in = V_pumped / t`.
 - `q_in_max_mlh 0` turns the guard off (the old saw-tooth between L and H).
@@ -241,18 +244,25 @@ not needed for it.
 |---------|-----------------|------|
 | `mismatch` | L dry + H wet | `q_safe_mlh` until it is known which one lies |
 | `low_stuck_dry` | H dried, L never got wet | runs on H alone, stops when surely empty |
-| `low_stuck_wet` | L wet after more than a full reservoir was pumped | same |
-| `high_stuck_wet` | H wet after pumping below it, L dry | H ignored, runs on L alone |
-| `high_stuck_dry` | two H checks failed, or the float rose and H saw nothing | the guard already covers it |
+| `low_stuck_wet` | L wet after a full reservoir was pumped at full speed | same |
+| `high_stuck_wet` | H wet after pumping below it, L dry and not flickering | H ignored, runs on L alone |
+| `high_stuck_dry` | four H checks in a row failed, or the float rose and H saw nothing | the guard already covers it |
 | `float_stuck_wet` | float up after a full reservoir was pumped | float ignored |
 
 **H check**: once per `t_h_check_s` [24 h], by day, one FILL runs with the pump
 stopped so the water must reach H. It obeys the guard, so it only finishes with
-an inflow above ~1.4 L/h. In dry weather a dead H can stay unreported (it is
+q̂ above ~1.5 L/h. In dry weather a dead H can stay unreported (it is
 still safe). After repairing H, send `SensorCheck`.
 
-**Not covered**: both sensors stuck dry (looks like "AC off") needs the float; a
-dead pump can only be reported.
+**Not covered**: L and H broken together (except both wet or both flickering)
+needs the float; both dry does not even raise an alarm. A dead pump can only be
+reported. Large random gulps can overflow the box: 20 mL each is too much at
+1.5 L/h, 10 mL if H is dead. The tested limits are in
+[design.md §6.3](../docs/design.md#63-exceptions).
+
+**A flickering sensor** (loose wire) is safe, but `Sensor fault` turns on and off
+with it, hundreds of times a day if it is L. Give the notification in Home
+Assistant a rate limit.
 
 **Overflow float** (`float_fitted` [off], GPIO3, design.md §4.9): full speed and
 `OVERFLOW` at once, whatever L and H say.
@@ -295,15 +305,33 @@ hal_espressif"*, the image was built with a blob download dropped (pcut's
 network). Rebuild the image (the Dockerfile now fails on that), or fetch the
 blob once in the container.
 
-Controller test (ztest, simulated time: 18 scenarios, every stuck sensor under
-many loads; ~1 min. One alone: `zephyr.exe -test=control::test_steady`):
+Controller test (ztest, simulated time: 31 tests): every stuck or flickering
+sensor under many loads, in every state, at night, and with water in even and
+random (Poisson) gulps. Builds, then runs 8 tests at a time, ~90 s:
 
 ```sh
-west build -p always -b native_sim -d build-test tests/control
-./build-test/zephyr/zephyr.exe
+sh tests/control/run.sh
 ```
 
-`tests/ota` runs the same way.
+One alone: `./build-test/zephyr/zephyr.exe -test=control::test_steady`. The random
+gulps are pseudo-random with fixed seeds, so every run is the same.
+
+`tests/ota`: `west build -p always -b native_sim -d build-test-ota tests/ota`, then
+run its `zephyr.exe`.
+
+## TMC2209 diagnostics
+
+Shell only, on the device. Nothing here changes how the motor runs.
+
+| Command | What |
+|---------|------|
+| `tmc status` | chip version, error flags, pin levels, position in the sine table |
+| `tmc write-test` | one harmless register write, and checks that the driver counted it |
+| `tmc scan` | looks for the driver at all four addresses (MS1/MS2 not low) |
+
+`scripts/board_check.py [/dev/ttyACM0]` uses them to check the whole soldered board
+over USB, without a motor: see
+[electronics.md §9](../docs/electronics.md#9-bring-up-do-it-in-this-order).
 
 ## First setup of the pump
 

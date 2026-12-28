@@ -1,6 +1,6 @@
 # Quiet Condensate Peristaltic Pump — Design Document
 
-Status: **draft v0.21** (2026-12-22) — requirements, concept, CAD v1 (`cad/`), electronics ([electronics.md](electronics.md)) and assembly instructions ([assembly/](assembly/README.md)).
+Status: **draft v0.22** (2026-12-28) — requirements, concept, CAD v1 (`cad/`), electronics ([electronics.md](electronics.md)) and assembly instructions ([assembly/](assembly/README.md)).
 This file is the single source of truth for the project and will evolve until
 the working prototype. Values marked **[TBC]** are assumptions waiting for a
 measurement or confirmation; see [Open questions](#11-open-questions).
@@ -585,8 +585,8 @@ DRAIN  : q_p = k_hi · q̂_in   (k_hi ≈ 1.25)  level falls  H→L in t_down
 | Situation | Detection | Action |
 |-----------|-----------|--------|
 | Inflow rose (pump too slow) | in DRAIN, **H wet again** after it had dried (so q_in > k_hi·q̂) | q̂ := k_hi·q̂ at once, stay in DRAIN |
-| Inflow rose a lot | in DRAIN, H **continuously** wet for `t_drain_s` (60 s). While H is wet, DRAIN already runs at `k_hwet`·q̂ (2×) | q̂ ×1.5 (`boost_factor`), once (`max_boosts`) |
-| **Emergency** | H still continuously wet `t_drain_s` after the boost | **full speed** (`q_emerg_mlh`, 12 L/h, fast ramp) until L dry, then FILL. The fall measurement is blended into q̂ like any other, and the fast ramp is held 30 s so the speed drops at once; HA event `emergency` |
+| Inflow rose a lot | in DRAIN, H **continuously** wet for `t_drain_s` (60 s). While H is wet, DRAIN already runs at `k_hwet`·q̂ (2×), at least `q_safe_mlh` (3 L/h), with the fast ramp | straight to EMERGENCY. `max_boosts` > 0 first tries q̂ ×1.5 (`boost_factor`) that many times |
+| **Emergency** | H continuously wet for `t_drain_s`, or DRAIN for 15 min without L drying | **full speed** (`q_emerg_mlh`, 12 L/h, fast ramp) until L dry, then FILL. The fall measurement is blended into q̂ like any other, and the fast ramp is held 30 s so the speed drops at once; HA event `emergency` |
 | **Pump failure** (hose burst or slipped, motor stall, clog) | still H wet `t_fail_s` (45 s) **at full speed** | **ALARM → HA `problem` binary sensor ON** (+ local buzzer). Cleared when H dries. Future: HA automation turns the LG AC off |
 | Inflow dropped | in FILL, **L dries again** after it had been wet (so q_in < k_lo·q̂) | q̂ := k_lo·q̂ |
 | AC switched off | in FILL with L dry: **35 mL pumped** (`v_below_l_ml`, of the 60 mL below L) or `t_idle_s` (10 min), whichever first | **stop the motor** (IDLE, avoids drawing air and gurgling); q̂ ×0.7 (`idle_factor`); restart at k_lo·q̂ when L is wet again |
@@ -604,24 +604,65 @@ loads × 8 onsets per fault, including a jump to 2 L/h together with the fault:
 
 | Stuck | Highest level (lid = 206 mL) | Noticed within |
 |-------|------|------|
-| H dry | 167 mL | next H check: 24 h, and only above ~1.4 L/h |
-| H wet | 167 mL | 3 min |
-| L dry | 152 mL | 20 min |
-| L wet | 149 mL | 17 min |
-| both dry, float fitted | 158 mL | 26 min |
+| H dry | 165 mL | next H check: 24 h, and only with q̂ above ~1.5 L/h; may be never |
+| H wet | 167 mL | 2 min |
+| L dry | 152 mL | 21 min |
+| L wet | 135 mL | 18 min |
+| both dry, float fitted | 158 mL | 27 min |
 
 - Both dry **without** the float still overflows. The AC hint only warns.
-- A dead pump still overflows: at 1.5 L/h the alarm comes ~20 s before.
+- A dead pump still overflows: at 1.5 L/h the alarm comes ~80 s before.
 - The bound holds up to 2 L/h (`q_in_max_mlh`) and a pump that moves at least 80 %
   of what `v_rev` says: **calibrate**.
 - Steady 1 L/h: ~300 short cycles a day instead of ~40, at 0.75–1.5 × q̂.
 
+**Gulps, flicker and other bad moments (2026-12-28).** Condensate may come in
+gulps (a sag in the drain hose), and the guard assumes a steady inflow. A gulp
+runs in with a 5 s time constant. 8 random days per case, the sensor breaking on
+the way; no overflow:
+
+| | Evenly spaced gulps, up to 40 mL, up to 2 L/h | Random (Poisson) gulps, up to 1.5 L/h on average |
+|---|---|---|
+| Healthy | holds | up to **10 mL** each (20 mL up to 1 L/h) |
+| H stuck, dry or wet | holds | up to **5 mL** (10 mL up to 1 L/h, 202 of 206 mL: no margin) |
+| L stuck, dry or wet | holds | up to **10 mL** |
+| H flickers | holds | up to **10 mL** |
+| L flickers | holds | up to **5 mL** |
+
+- **Beyond these sizes water spills**: the box has only 146 mL above L, 81 mL above H.
+  Only a bigger box (Q10) or an AC drain hose without sags fixes that.
+- Whatever happened, the pump recovers once the inflow is calm (tested after
+  every case). The first run found cases where it **stopped for good**: a gulp made
+  a good sensor look stuck, and the pump then trusted the broken one. So:
+  - L is called stuck wet only after a full box was pumped at full speed;
+  - H is not called stuck wet while L chatters;
+  - DRAIN speeds up after 2 min, by its own flow every 5 min;
+  - H wet: at least 3 L/h at once, EMERGENCY after 60 s;
+  - the H check waits for more water and needs 4 failures (gulps gave false
+    alarms with 2).
+- **A fault in each state** (boot, idle, fill, drain, emergency, dry, H check), by
+  day and at night with a 0.8 L/h cap, then 0.2, 1 or 2 L/h, with a pump at 80, 85
+  or 100 % of `v_rev`: at most 170 mL.
+- **Two broken at once** (outside the requirement), at 1.5 L/h, no float:
+
+| L | H | |
+|---|---|---|
+| wet | wet | holds, 145 mL |
+| flickers | flickers | holds, 145 mL |
+| dry | wet | overflows after 10 min or more, with an alarm |
+| wet | dry | overflows after 13 min or more, with an alarm |
+| dry | dry | overflows after 3 min or more, **no alarm** |
+
+  With the float, all of them hold.
+- **Still not simulated**: a sensor that drifts or reacts late, and a pump that
+  weakens slowly. None of this has run on hardware.
+
 **Why the timeouts are short (firmware v1, 2026-11-27).** The reservoir has
 only **81 mL above H** (§4.7): with a dead pump that is ~194 s at 1.5 L/h and
 ~146 s at 2 L/h. The original 5–10 min timeouts would raise the alarm only
-after the overflow. With the defaults above, a dead pump at 1.5 L/h gives:
-H wet → boost at 60 s → emergency at 120 s → **problem at ~138 s**. That is
-before the overflow at 1.5 L/h, and only just before it at 2 L/h. The alarm
+after the overflow. Since 2026-12-28 a dead pump at 1.5 L/h gives: H wet →
+emergency at 60 s → **problem at ~105 s**, ~80 s before the overflow. At 2 L/h
+the margin is smaller. The alarm
 only notifies, so a **taller reservoir (Q10)** remains the real fix.
 
 These rules were tuned against a closed-loop simulation
@@ -710,8 +751,9 @@ EMERGENCY (+120 s) → PROBLEM (+165 s), as in the host test.
 - **Logging**: console log backends only (UART / host stdout), with the
   shell's log backend off. Otherwise every line prints twice or the boot log
   is lost.
-- **Next**: M2 (Wi-Fi, MQTT + HA discovery, night mode) is done, see below;
-  M3 adds the TMC2209 UART module.
+- **Next**: M2 (Wi-Fi, MQTT + HA discovery, night mode) is done, see below.
+  M3 (TMC2209 UART) has started: registers can be read (`tmc` shell command,
+  electronics.md §9); current, StallGuard and HA reporting are still to do.
 - **To check on the bench**:
   - sensor polarity: **done** (2026-12-18, high = dry, low = wet; the
     overlay's `GPIO_ACTIVE_LOW` is right);
@@ -1052,6 +1094,7 @@ the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
 | 2026-12-18 | 0.19 | **Sensor output decided (Q2, partly)**: bench test on the bare C3 (sensor at 5 V, 10 k series, 20 k to GND, no pull-up, taped to a cup) reads high when dry and low when wet, cleanly both ways. Push-pull or PNP-NC, not NPN. The NPN pull-ups RPL and RPH (2.2 k) are removed from the board and the BOM; §5.3 and electronics.md §6 updated. Firmware unchanged (`GPIO_ACTIVE_LOW` is right) |
 | 2026-12-22 | 0.21 | **Place for an optional overflow float** on the reservoir lid (§4.9, `cad/overflow.py`): pad, hole and 2 inserts, closed by a cover plate. Float = styrofoam block, magnet and Hall switch. Board not touched |
 | 2026-12-22 | 0.21 | **Firmware: safe with any one sensor stuck** (§6.3): worst-case level guard, inflow measured on L cycles, H check, fault diagnosis, optional float input, `AcState` hint from HA. 18 ztests. Before it, H stuck dry overflowed without an alarm |
+| 2026-12-28 | 0.22 | **Firmware: gulps, flickering sensors, faults in every state** (§6.3) simulated; 31 ztests. Fixed: the pump could stop for good after a wrong verdict on a sensor. Dead-pump alarm ~80 s before the overflow (was ~20 s). `max_boosts` 1 → 0. TMC2209 register access documented (electronics.md §9) |
 | 2026-12-20 | 0.20 | **Motor: NEMA 17 42HS40-1204** (the old one was unipolar). 1.2 A, 0.45 N·m, Ø5 × 24 shaft; start at 0.8 A RMS (VREF 1.13 V). CAD switched to the `nema17` rotor: the D-bore covers only the flat's length (15 mm, TBC), 1 M3 × 12 grub; new checks that the shaft clears the upper disc and the axles. Datasheet in `motor/` |
 | 2026-12-20 | 0.20 | **The brick** (§4.8): an open-bottom skirt under the pump base hides the motor (4 × M3 × 10 into the base, vent slots), the electronics box grows down to the same floor and gets 2 more screws into the skirt, the motor cable goes inside through aligned back-wall slots, PSU and sensor cables come in through the floor with zip-tie posts, 4 TPU feet. Mounting ears and the motor damper dropped: the brick sits loose like the Masterflow |
 | 2026-12-20 | 0.20 | **No strainer; a daytime dry-out instead.** Conical floor (2°) to a Ø11 × 1.5 sump under the 45°-cut hose end: below L 77 → 60 mL, L→H and H→lid unchanged. Firmware: new state `dry` (§6.3) with `v_dry_ml`, `q_dry_mlh`, `t_dry_delay_s`; `v_below_l_ml` 50 → 35 to keep the night IDLE clear of air. 3 new ztests (dries by day, waits for the day, AC back mid-dry); dead pump still alarms 20 s before the overflow at 1.5 L/h |

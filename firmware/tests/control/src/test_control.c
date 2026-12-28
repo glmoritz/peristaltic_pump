@@ -29,11 +29,11 @@
 #define V_AIR_UL     ((int64_t)5 * 1000)
 #define HYST_UL      ((int64_t)3 * 1000)
 
-#define EFFICIENCY_PCT   85   /* real / believed displacement */
+#define EFFICIENCY_PCT   85   /* real / believed displacement, unless a test changes eff_pct */
 #define RAMP_MLH_S       CONFIG_PUMP_DEF_RAMP_MLH_S
 #define RAMP_FAST_MLH_S  CONFIG_PUMP_DEF_RAMP_FAST_MLH_S
 
-enum stuck { WORKS = 0, STUCK_DRY, STUCK_WET };
+enum stuck { WORKS = 0, STUCK_DRY, STUCK_WET, FLICKER };
 
 struct sensor {
 	bool raw;          /* with hysteresis, before the debounce */
@@ -59,6 +59,7 @@ struct plant {
 
 struct stats {
 	int64_t v_min_ul, v_max_ul;
+	int64_t spilled_ul;     /* ran over the lid */
 	bool overflow, air;     /* air: drawn outside a dry-out, which is the gurgle we avoid */
 	int64_t t_overflow_ms, t_problem_ms, t_emergency_ms;
 	int64_t t_overflow_flag_ms; /* the float was believed */
@@ -70,10 +71,34 @@ struct stats {
 typedef int32_t (*inflow_fn)(int64_t t_ms);
 
 static struct ctl_params params;
+static int32_t eff_pct = EFFICIENCY_PCT;
+
+/* xorshift32: the same "random" run every time. */
+static uint32_t rng = 1u;
+
+static uint32_t rnd(void)
+{
+	rng ^= rng << 13;
+	rng ^= rng >> 17;
+	rng ^= rng << 5;
+	return rng;
+}
 
 static void sensor_update(struct sensor *s, int64_t v_true_ul, enum stuck how, int64_t trip_ul,
 			  int64_t now)
 {
+	if (how == FLICKER) {
+		/* A loose wire: a new random reading every 5 s on average. */
+		if ((rnd() % (5000u / CYCLE_MS)) == 0u) {
+			s->raw = (rnd() & 0x100u) != 0u;
+			s->since_ms = now;
+		}
+		if ((s->raw != s->stable) && (now - s->since_ms >= CONFIG_PUMP_DEBOUNCE_MS)) {
+			s->stable = s->raw;
+		}
+		return;
+	}
+
 	const int64_t v_ul = (how == WORKS) ? v_true_ul : ((how == STUCK_DRY) ? 0 : INT32_MAX);
 
 	if (!s->raw && (v_ul > trip_ul + HYST_UL)) {
@@ -114,7 +139,7 @@ static void run(struct plant *pl, struct ctl *c, struct stats *st, inflow_fn inf
 		int64_t real_ul = 0;
 
 		if (!pl->dead && (pl->volume_ul > 0)) {
-			pl->real_rem += (int64_t)pl->motor_mlh * CYCLE_MS * EFFICIENCY_PCT;
+			pl->real_rem += (int64_t)pl->motor_mlh * CYCLE_MS * eff_pct;
 			real_ul = pl->real_rem / (3600 * 100);
 			pl->real_rem %= (3600 * 100);
 		}
@@ -130,9 +155,13 @@ static void run(struct plant *pl, struct ctl *c, struct stats *st, inflow_fn inf
 		if ((pl->volume_ul < V_AIR_UL) && (real_ul > 0) && (t > pl->drying_until_ms)) {
 			st->air = true;
 		}
-		if ((pl->volume_ul > V_LID_UL) && !st->overflow) {
-			st->overflow = true;
-			st->t_overflow_ms = t;
+		if (pl->volume_ul > V_LID_UL) {
+			if (!st->overflow) {
+				st->overflow = true;
+				st->t_overflow_ms = t;
+			}
+			st->spilled_ul += pl->volume_ul - V_LID_UL;
+			pl->volume_ul = V_LID_UL;
 		}
 		st->v_min_ul = MIN(st->v_min_ul, pl->volume_ul);
 		st->v_max_ul = MAX(st->v_max_ul, pl->volume_ul);
@@ -336,8 +365,8 @@ ZTEST(control, test_dead_pump)
 	TC_PRINT("dead pump at 1.5 L/h: problem at +%lld s, overflow at +%lld s\n",
 		 (st.t_problem_ms - t_dead) / 1000, (st.t_overflow_ms - t_dead) / 1000);
 	zassert_true(st.t_problem_ms >= 0, "no problem raised");
-	zassert_true((st.t_overflow_ms < 0) || (st.t_problem_ms < st.t_overflow_ms),
-		     "the problem came after the overflow");
+	zassert_true((st.t_overflow_ms < 0) || (st.t_problem_ms + 60000 < st.t_overflow_ms),
+		     "the alarm leaves less than a minute before the overflow");
 }
 
 ZTEST(control, test_sensor_fault)
@@ -633,4 +662,334 @@ ZTEST(control, test_ac_hint)
 	zassert_equal(st.dry_outs, 1, "%d dry-outs", st.dry_outs);
 }
 
-ZTEST_SUITE(control, NULL, suite_setup, NULL, NULL, NULL);
+/* ---- Slugs: water that arrives in gulps ------------------------------------- */
+
+#define SLUG_S 5 /* a slug runs in with this time constant (a sag in the drain hose emptying) */
+
+static int32_t slug_ml, slug_mean_mlh;
+static bool slug_poisson;       /* random arrivals; false = evenly spaced */
+static int64_t slug_backlog_ul; /* arrived, still running in */
+static int64_t slug_acc;        /* evenly spaced: water collected since the last slug */
+
+/* Call once per cycle. Overlapping slugs add up. */
+static int32_t in_slugs(int64_t t)
+{
+	const int64_t one_ul = (int64_t)slug_ml * 1000;
+	bool arrives;
+
+	ARG_UNUSED(t);
+	if (slug_poisson) {
+		/* Chance per cycle = mean slugs per cycle: a Poisson process. */
+		arrives = rnd() < (uint32_t)((((int64_t)slug_mean_mlh * CYCLE_MS) << 32) /
+					     (one_ul * 3600));
+	} else {
+		slug_acc += (int64_t)slug_mean_mlh * CYCLE_MS;
+		arrives = slug_acc >= one_ul * 3600;
+		slug_acc -= arrives ? one_ul * 3600 : 0;
+	}
+	slug_backlog_ul += arrives ? one_ul : 0;
+
+	const int64_t now_ul = DIV_ROUND_UP(slug_backlog_ul * CYCLE_MS, SLUG_S * 1000);
+
+	slug_backlog_ul -= now_ul;
+	return (int32_t)((now_ul * 3600) / CYCLE_MS);
+}
+
+static void slugs(int32_t ml, int32_t mean_mlh, bool poisson, uint32_t seed)
+{
+	slug_ml = ml;
+	slug_mean_mlh = mean_mlh;
+	slug_poisson = poisson;
+	slug_backlog_ul = 0;
+	slug_acc = 0;
+	rng = seed * 2654435761u;
+}
+
+static const struct {
+	const char *name;
+	enum stuck low, high;
+} one_broken[] = {
+	{"healthy", WORKS, WORKS},       {"H stuck dry", WORKS, STUCK_DRY},
+	{"H stuck wet", WORKS, STUCK_WET}, {"L stuck dry", STUCK_DRY, WORKS},
+	{"L stuck wet", STUCK_WET, WORKS}, {"H flickers", WORKS, FLICKER},
+	{"L flickers", FLICKER, WORKS},
+};
+
+/* Largest Poisson slug (mL) that must not overflow, per one_broken[], up to 1.5 L/h. */
+static const int32_t slug_limit_ml[] = {10, 5, 5, 10, 10, 10, 5};
+
+/*
+ * One day of slugs per size, load and seed, the sensor breaking on the way.
+ * Evenly spaced slugs of any size must stay in the box; random ones up to
+ * slug_limit_ml. Beyond that, water may spill, but the pump must recover.
+ */
+static void slugs_case(size_t b)
+{
+	static const int32_t sizes[] = {1, 5, 10, 20, 40};
+	static const int32_t means[] = {300, 1000, 1500, 2000};
+
+	for (int poisson = 0; poisson < 2; poisson++) {
+		for (size_t m = 0; m < ARRAY_SIZE(means); m++) {
+			TC_PRINT("%-11s %-7s %4d mL/h:", one_broken[b].name,
+				 (poisson != 0) ? "Poisson" : "even", means[m]);
+			for (size_t s = 0; s < ARRAY_SIZE(sizes); s++) {
+				const bool must_hold =
+					(poisson == 0) ||
+					((sizes[s] <= slug_limit_ml[b]) && (means[m] <= 1500));
+				int64_t worst_ul = 0;
+				int over = 0;
+
+				for (uint32_t seed = 1; seed <= 8; seed++) {
+					struct plant pl;
+					struct ctl c;
+					struct stats st;
+					const int64_t t0 = 3 * HOUR_MS + seed * 411000;
+					const int64_t t1 = 24 * HOUR_MS;
+
+					setup(&pl, &c, &st, 60, 1000);
+					slugs(sizes[s], means[m], poisson != 0, seed);
+					run(&pl, &c, &st, in_slugs, 0, t0, false);
+					pl.low_stuck = one_broken[b].low;
+					pl.high_stuck = one_broken[b].high;
+					run(&pl, &c, &st, in_slugs, t0, t1, false);
+					worst_ul = MAX(worst_ul, st.v_max_ul);
+					over += st.overflow ? 1 : 0;
+					zassert_false(must_hold && st.overflow,
+						      "overflow: %d mL slugs, %d mL/h, seed %u",
+						      sizes[s], means[m], seed);
+					zassert_false((b == 0) && must_hold &&
+							      ((st.problems > 0) || st.air),
+						      "false alarm or air: %d mL, %d mL/h, seed %u",
+						      sizes[s], means[m], seed);
+
+					/* Calm again: whatever happened, it must pump. */
+					run(&pl, &c, &st, in_1000, t1, t1 + HOUR_MS, false);
+					const int64_t spilled_ul = st.spilled_ul;
+
+					run(&pl, &c, &st, in_1000, t1 + HOUR_MS, t1 + 4 * HOUR_MS,
+					    false);
+					zassert_equal(st.spilled_ul, spilled_ul,
+						      "still spilling: %d mL, %d mL/h, seed %u, %s, %s",
+						      sizes[s], means[m], seed,
+						      ctl_state_name(c.state),
+						      ctl_fault_name(c.fault));
+				}
+				TC_PRINT(" %d:%lld", sizes[s], worst_ul / 1000);
+				if (over > 0) {
+					TC_PRINT("(%d/8 spill)", over);
+				}
+			}
+			TC_PRINT("\n");
+		}
+	}
+}
+
+ZTEST(control, test_slugs_healthy)
+{
+	slugs_case(0);
+}
+
+ZTEST(control, test_slugs_h_dry)
+{
+	slugs_case(1);
+}
+
+ZTEST(control, test_slugs_h_wet)
+{
+	slugs_case(2);
+}
+
+ZTEST(control, test_slugs_l_dry)
+{
+	slugs_case(3);
+}
+
+ZTEST(control, test_slugs_l_wet)
+{
+	slugs_case(4);
+}
+
+ZTEST(control, test_slugs_h_flicker)
+{
+	slugs_case(5);
+}
+
+ZTEST(control, test_slugs_l_flicker)
+{
+	slugs_case(6);
+}
+
+/* ---- A fault in each state ---------------------------------------------------- */
+
+static int32_t flow_now_mlh;
+
+static int32_t in_var(int64_t t)
+{
+	ARG_UNUSED(t);
+	return flow_now_mlh;
+}
+
+enum stage { AT_BOOT, AT_IDLE, AT_FILL, AT_DRAIN, AT_EMERGENCY, AT_DRY, AT_H_CHECK, STAGES };
+
+static const char *const stage_names[STAGES] = {"boot", "idle", "fill", "drain", "emergency",
+						"dry", "H check"};
+
+static bool stage_reached(const struct ctl *c, const struct plant *pl, enum stage g)
+{
+	static const enum ctl_state want[STAGES] = {CTL_IDLE, CTL_IDLE, CTL_FILL, CTL_DRAIN,
+						    CTL_EMERGENCY, CTL_DRY, CTL_FILL};
+
+	return (c->state == want[g]) && ((g != AT_FILL) || pl->low.stable) &&
+	       (c->h_checking == (g == AT_H_CHECK));
+}
+
+/* Bring a healthy pump to the stage. Returns the time. */
+static int64_t reach(struct plant *pl, struct ctl *c, struct stats *st, enum stage g, bool night)
+{
+	int64_t t = 0;
+
+	setup(pl, c, st, 40, 1000);
+	if (g == AT_BOOT) {
+		return 0;
+	}
+	flow_now_mlh = (g == AT_H_CHECK) ? 1800 : 1000;
+	if (g != AT_H_CHECK) {
+		run(pl, c, st, in_var, 0, 2 * HOUR_MS, night);
+		t = 2 * HOUR_MS;
+	}
+	if ((g == AT_IDLE) || (g == AT_DRY)) {
+		flow_now_mlh = 0;
+	}
+	pl->dead = (g == AT_EMERGENCY); /* a clog that clears by itself */
+	while (!stage_reached(c, pl, g) && (t < 30 * HOUR_MS)) {
+		run(pl, c, st, in_var, t, t + CYCLE_MS, night);
+		t += CYCLE_MS;
+	}
+	pl->dead = false;
+	zassert_true(stage_reached(c, pl, g), "never reached %s", stage_names[g]);
+	return t;
+}
+
+static void stages_case(bool night, int32_t eff)
+{
+	static const int32_t after[] = {200, 1000, 2000};
+
+	eff_pct = eff;
+	for (size_t b = 1; b < ARRAY_SIZE(one_broken); b++) {
+		TC_PRINT("%-12s %s %d%%:", one_broken[b].name, night ? "night" : "day", eff);
+		for (int g = 0; g < STAGES; g++) {
+			int64_t worst_ul = 0;
+
+			if (night && ((g == AT_DRY) || (g == AT_H_CHECK))) {
+				continue; /* never at night */
+			}
+			for (size_t k = 0; k < ARRAY_SIZE(after); k++) {
+				struct plant pl;
+				struct ctl c;
+				struct stats st;
+				const int64_t t = reach(&pl, &c, &st, g, night);
+
+				rng = 77u + k;
+				flow_now_mlh = after[k];
+				pl.low_stuck = one_broken[b].low;
+				pl.high_stuck = one_broken[b].high;
+				run(&pl, &c, &st, in_var, t, t + 12 * HOUR_MS, night);
+				zassert_false(st.overflow, "%s at %s, then %d mL/h: overflow",
+					      one_broken[b].name, stage_names[g], after[k]);
+				worst_ul = MAX(worst_ul, st.v_max_ul);
+			}
+			TC_PRINT(" %s %lld", stage_names[g], worst_ul / 1000);
+		}
+		TC_PRINT("\n");
+	}
+	eff_pct = EFFICIENCY_PCT;
+}
+
+ZTEST(control, test_fault_in_each_state)
+{
+	stages_case(false, 85);
+}
+
+ZTEST(control, test_fault_weak_pump)
+{
+	stages_case(false, 80);
+}
+
+ZTEST(control, test_fault_strong_pump)
+{
+	stages_case(false, 100);
+}
+
+
+ZTEST(control, test_fault_at_night)
+{
+	params.night_cap_mlh = 800;
+	stages_case(true, 85);
+}
+
+ZTEST(control, test_fault_night_weak)
+{
+	params.night_cap_mlh = 800;
+	stages_case(true, 80);
+}
+
+/*
+ * Two broken at once is outside the requirement: record what happens. With the
+ * float it must hold, and it does without when the pair still says "water".
+ */
+ZTEST(control, test_two_broken)
+{
+	static const struct {
+		const char *name;
+		enum stuck low, high;
+		bool holds;
+	} two[] = {{"both wet", STUCK_WET, STUCK_WET, true},
+		   {"L dry, H wet", STUCK_DRY, STUCK_WET, false},
+		   {"L wet, H dry", STUCK_WET, STUCK_DRY, false},
+		   {"both dry", STUCK_DRY, STUCK_DRY, false},
+		   {"both flicker", FLICKER, FLICKER, true}};
+
+	for (size_t b = 0; b < ARRAY_SIZE(two); b++) {
+		for (int flt = 0; flt < 2; flt++) {
+			int64_t worst_ul = 0;
+			int64_t over_ms = INT64_MAX; /* earliest overflow */
+			bool told = true;
+
+			for (int g = 0; g < STAGES; g++) {
+				struct plant pl;
+				struct ctl c;
+				struct stats st;
+				const int64_t t = reach(&pl, &c, &st, g, false);
+
+				rng = 5u;
+				pl.float_fitted = (flt == 1);
+				flow_now_mlh = 1500;
+				pl.low_stuck = two[b].low;
+				pl.high_stuck = two[b].high;
+				run(&pl, &c, &st, in_var, t, t + 12 * HOUR_MS, false);
+				worst_ul = MAX(worst_ul, st.v_max_ul);
+				over_ms = st.overflow ? MIN(over_ms, st.t_overflow_ms - t) : over_ms;
+				told = told && (st.problems > 0);
+			}
+			TC_PRINT("%s%s: highest %lld mL, alarm %s", two[b].name,
+				 (flt != 0) ? " + float" : "", worst_ul / 1000, told ? "yes" : "NO");
+			if (over_ms < INT64_MAX) {
+				TC_PRINT(", overflow after %lld min", over_ms / 60000);
+			}
+			TC_PRINT("\n");
+			zassert_true((over_ms == INT64_MAX) || ((flt == 0) && !two[b].holds),
+				     "%s: overflow", two[b].name);
+		}
+	}
+}
+
+/* A failed test must not leave its settings to the next one. */
+static void before_each(void *fixture)
+{
+	ARG_UNUSED(fixture);
+	ctl_params_default(&params);
+	eff_pct = EFFICIENCY_PCT;
+	rng = 1u;
+}
+
+ZTEST_SUITE(control, NULL, suite_setup, before_each, NULL, NULL);

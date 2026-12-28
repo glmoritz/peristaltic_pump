@@ -44,7 +44,7 @@ enum ctl_fault {
 	CTL_FAULT_MISMATCH,     /* L dry + H wet: one of them lies, not known which */
 	CTL_FAULT_L_STUCK_DRY,  /* H dried while L never got wet: H is trusted */
 	CTL_FAULT_L_STUCK_WET,  /* L wet after more than a full reservoir was pumped */
-	CTL_FAULT_H_STUCK_DRY,  /* H stayed dry in two H checks: L is trusted */
+	CTL_FAULT_H_STUCK_DRY,  /* H stayed dry in four H checks: L is trusted */
 	CTL_FAULT_H_STUCK_WET,  /* H wet after pumping it empty, L dry: H is ignored */
 	CTL_FAULT_FLOAT,        /* float says full after pumping it empty: ignored */
 	CTL_FAULT_COUNT,
@@ -148,6 +148,8 @@ struct ctl {
 	int32_t n_boosts;           /* boosts in the current DRAIN */
 	int64_t fast_until_ms;      /* keep the fast ramp until then (after EMERGENCY) */
 	int64_t t_high_wet_ms;      /* H became wet (valid while H is wet) */
+	int64_t t_low_wet_ms;       /* L last became wet */
+	int32_t n_l_chatter;        /* short L cycles, minus long ones: L is unreliable */
 	int64_t t_low_dry_ms;       /* L became dry (valid while L is dry) */
 	int64_t pumped_low_dry_ul;  /* pumped volume when L became dry */
 	int64_t t_implausible_ms;   /* L dry + H wet since; -1 = sensors agree */

@@ -84,7 +84,7 @@
  * 1.5 L/h), so a wet H is handled quickly:
  *   1. While H is wet, DRAIN pumps k_hwet * q̂ (2x) instead of k_hi * q̂.
  *   2. H still wet after t_drain_s (60 s): q̂ *= boost_factor (1.5), at most
- *      max_boosts times.
+ *      max_boosts (0) times.
  *   3. Still wet t_drain_s after that: EMERGENCY, full speed (q_emerg_mlh)
  *      until L is dry. The fall measured there is blended into q̂ as usual.
  *   4. Still wet t_fail_s (45 s) at full speed: the pump cannot move water
@@ -123,6 +123,8 @@
  *   - In DRAIN the flow rises smoothly with v_max, from k_hi * q̂ up to a flow
  *     that beats q_in_max, reached GUARD_RESERVE below the lid. So v_max, and
  *     with it the water, cannot reach the lid if L and the pump work.
+ *   - v_max assumes a steady inflow; water may come in gulps. So DRAIN also
+ *     speeds up when it lasts longer than 2 min (impatient()).
  *   - L still wet after 15 min of DRAIN: EMERGENCY, until v_max says that even a
  *     full reservoir is empty. L still wet then: L is stuck wet.
  *
@@ -132,11 +134,14 @@
  *
  * H check: once per t_h_check_s (24 h) by day, with a settled q̂, one FILL runs
  * with the pump stopped until H should be well under water. It obeys the guard
- * too, so it needs an inflow above ~1.4 L/h to finish. H dry twice in a row: H is stuck dry (warning; the guard already covers it).
+ * too, so it needs a good inflow to finish (q̂ above ~1.5 L/h). H dry four times
+ * in a row: H is stuck dry (warning; the guard already covers it). Fewer tries
+ * gave false alarms when the water came in gulps.
  *
- * L dry + H wet (SENSOR_FAULT): pump at q_safe. H dries: L is stuck dry, and
- * the pump runs on H alone. H still wet after a full reservoir was pumped: H is
- * stuck wet and is ignored, the pump runs on L alone.
+ * L dry + H wet (SENSOR_FAULT): pump at q_safe, and at full speed if H stays
+ * wet. H dries: L is stuck dry, and the pump runs on H alone. H still wet after
+ * a full reservoir was pumped: H is stuck wet and is ignored, the pump runs on
+ * L alone. Not if L flickers, though: then its "dry" proves nothing.
  *
  * Both stuck dry looks exactly like "AC off". Only the AC hint (BLIND) or the
  * optional float see that. The float forces EMERGENCY, whatever L and H say.
@@ -184,6 +189,12 @@
 #define GUARD_RESERVE_UL ((int64_t)CONFIG_PUMP_GUARD_RESERVE_ML * UL_PER_ML)
 /* DRAIN this long with H dry -> EMERGENCY, to find out if L is stuck. */
 #define DRAIN_MAX_MS ((int64_t)CONFIG_PUMP_DRAIN_MAX_S * MSEC_PER_SEC)
+/* DRAIN speeds up after the first, by its own flow every second. */
+#define DRAIN_GRACE_MS ((int64_t)CONFIG_PUMP_DRAIN_GRACE_S * MSEC_PER_SEC)
+#define DRAIN_SPEEDUP_MS ((int64_t)CONFIG_PUMP_DRAIN_SPEEDUP_S * MSEC_PER_SEC)
+/* L cycles shorter than this, this many times: L flickers. */
+#define L_CHATTER_MS ((int64_t)CONFIG_PUMP_L_CHATTER_S * MSEC_PER_SEC)
+#define L_CHATTER_N CONFIG_PUMP_L_CHATTER_N
 /* A reservoir is "surely empty" when the bound is this far below empty. */
 #define EMPTY_MARGIN_UL ((int64_t)CONFIG_PUMP_EMPTY_MARGIN_ML * UL_PER_ML)
 /* H checks failed in a row -> H stuck dry. */
@@ -290,6 +301,11 @@ static int32_t qhat_times(const struct ctl *c, fix16_t k)
 	return (int32_t)fix16_to_int(fix16_smul(c->q_hat_mlh, k));
 }
 
+static int64_t v_above_l_ul(const struct ctl_params *p)
+{
+	return ((int64_t)p->v_lh_ml + p->v_above_h_ml) * UL_PER_ML;
+}
+
 static void enter(struct ctl *c, enum ctl_state s, int64_t now_ms)
 {
 	if (c->state != s) {
@@ -309,6 +325,8 @@ static void enter(struct ctl *c, enum ctl_state s, int64_t now_ms)
 		break;
 	case CTL_EMERGENCY:
 		c->fall.valid = false;
+		/* It may end with a verdict on L: count from a full box. */
+		c->v_max_ul = v_above_l_ul(c->p);
 		c->events |= CTL_EV_EMERGENCY;
 		break;
 	case CTL_DRY:
@@ -435,11 +453,6 @@ static void resume(struct ctl *c, const struct ctl_in *in)
 	}
 }
 
-static int64_t v_above_l_ul(const struct ctl_params *p)
-{
-	return ((int64_t)p->v_lh_ml + p->v_above_h_ml) * UL_PER_ML;
-}
-
 /* Guard: v_max at which its flow is reached. */
 static int64_t guard_limit_ul(const struct ctl_params *p)
 {
@@ -469,6 +482,9 @@ static void guard_step(struct ctl *c, const struct ctl_in *in)
 	const int64_t lid_ul = v_above_l_ul(p);
 
 	c->v_max_ul = in->low_is_wet ? MIN(c->v_max_ul + in_ul - out_ul, lid_ul) : 0;
+	if (c->state != CTL_EMERGENCY) {
+		c->v_max_ul = MAX(c->v_max_ul, 0); /* L is wet: not below L */
+	}
 	c->v_empty_ul = MIN(c->v_empty_ul + in_ul - out_ul, lid_ul);
 
 	c->guard_full = in->low_is_wet && (c->v_max_ul >= (guard_limit_ul(p) * 9) / 10);
@@ -484,6 +500,18 @@ static int32_t guarded(const struct ctl *c, int32_t q_mlh)
 	const int64_t more_mlh = MAX(guard_flow_mlh(p) - q_mlh, 0);
 
 	return (p->q_in_max_mlh > 0) ? (q_mlh + (int32_t)((more_mlh * over_ul) / span_ul)) : q_mlh;
+}
+
+/*
+ * DRAIN gets faster the longer it lasts: after DRAIN_GRACE, by one more q every
+ * DRAIN_SPEEDUP. Whatever hides the real level (gulps, a wrong q̂), L gets dry.
+ */
+static int32_t impatient(const struct ctl *c, int32_t q_mlh, int64_t now_ms)
+{
+	const int64_t late_ms = MAX(now_ms - c->t_state_ms - DRAIN_GRACE_MS, 0);
+
+	return (int32_t)MIN(q_mlh + (((int64_t)q_mlh * late_ms) / DRAIN_SPEEDUP_MS),
+			    (int64_t)c->p->q_emerg_mlh);
 }
 
 /* Inflow that must come in, from the L wet edge, for H to be surely under water. */
@@ -592,6 +620,15 @@ void ctl_step(struct ctl *c, const struct ctl_in *in_raw, struct ctl_out *out)
 	if (high_got_wet) {
 		c->t_high_wet_ms = now;
 	}
+	if (low_got_wet) {
+		const int32_t step = (now - c->t_low_wet_ms < L_CHATTER_MS) ? 1 : -1;
+
+		c->n_l_chatter = CLAMP(c->n_l_chatter + step, 0, L_CHATTER_N);
+		c->t_low_wet_ms = now;
+		if ((c->fault == CTL_FAULT_H_STUCK_WET) && (c->n_l_chatter >= L_CHATTER_N)) {
+			set_fault(c, CTL_FAULT_NONE); /* L flickers: believe H again */
+		}
+	}
 	if (low_got_dry) {
 		c->t_low_dry_ms = now;
 		c->pumped_low_dry_ul = in->pumped_ul;
@@ -654,11 +691,13 @@ void ctl_step(struct ctl *c, const struct ctl_in *in_raw, struct ctl_out *out)
 	}
 
 	/*
-	 * L still wet although even the highest possible level is below it now:
-	 * L is stuck wet (or the pump is dead: then H gets wet and tells).
+	 * L still wet although EMERGENCY pumped a full box out at full speed: L is
+	 * stuck wet (or the pump is dead: then H gets wet and tells). Only then:
+	 * a wrong verdict stops the pump, and at normal speed water that comes in
+	 * gulps can fool the bound.
 	 */
 	if ((p->q_in_max_mlh > 0) && in->low_is_wet && !in->high_is_wet && !c->overflow &&
-	    (c->state != CTL_SENSOR_FAULT) && (c->v_max_ul <= -EMPTY_MARGIN_UL)) {
+	    (c->state == CTL_EMERGENCY) && (c->v_max_ul <= -EMPTY_MARGIN_UL)) {
 		set_fault(c, CTL_FAULT_L_STUCK_WET);
 		ctl_invalidate(c);
 		c->pumped_h_dry_ul = in->pumped_ul;
@@ -865,7 +904,7 @@ void ctl_step(struct ctl *c, const struct ctl_in *in_raw, struct ctl_out *out)
 		if (c->fault == CTL_FAULT_MISMATCH) {
 			if (!in->high_is_wet) {
 				set_fault(c, CTL_FAULT_L_STUCK_DRY); /* H moves: H is right */
-			} else if ((p->q_in_max_mlh > 0) &&
+			} else if ((p->q_in_max_mlh > 0) && (c->n_l_chatter < L_CHATTER_N) &&
 				   (c->v_empty_ul <= (int64_t)p->v_lh_ml * UL_PER_ML - EMPTY_MARGIN_UL)) {
 				/* Surely pumped below H, and L agrees: H lies. */
 				set_fault(c, CTL_FAULT_H_STUCK_WET);
@@ -929,10 +968,15 @@ void ctl_step(struct ctl *c, const struct ctl_in *in_raw, struct ctl_out *out)
 					    : night_capped(c, in, qhat_times(c, p->k_lo), false);
 		break;
 	case CTL_DRAIN:
-		/* Never capped while H is wet: only ~81 mL left above H. */
+		/* H is seldom reached, and only ~81 mL are left above it: no night
+		 * cap, at least q_safe, and at once. */
+		out->fast_ramp = out->fast_ramp || in->high_is_wet;
 		out->flow_cmd_mlh = guarded(
-			c, in->high_is_wet ? qhat_times(c, p->k_hwet)
-					   : night_capped(c, in, qhat_times(c, p->k_hi), true));
+			c, impatient(c,
+				     in->high_is_wet
+					     ? MAX(qhat_times(c, p->k_hwet), p->q_safe_mlh)
+					     : night_capped(c, in, qhat_times(c, p->k_hi), true),
+				     now));
 		break;
 	case CTL_EMERGENCY:
 		out->flow_cmd_mlh = p->q_emerg_mlh;
@@ -944,7 +988,10 @@ void ctl_step(struct ctl *c, const struct ctl_in *in_raw, struct ctl_out *out)
 		 * the sensors went out since H dried. That passes L, so a repaired
 		 * L is noticed. Then stop: H starts the pump again.
 		 */
-		if (in->pumped_ul - c->pumped_h_dry_ul <
+		if (in->high_is_wet && (now - c->t_high_wet_ms >= seconds_ms(p->t_drain_s))) {
+			out->flow_cmd_mlh = p->q_emerg_mlh; /* q_safe does not clear H */
+			out->fast_ramp = true;
+		} else if (in->pumped_ul - c->pumped_h_dry_ul <
 			   3 * ((int64_t)p->v_lh_ml + p->v_below_l_ml) * UL_PER_ML) {
 			out->flow_cmd_mlh = p->q_safe_mlh;
 		} else {

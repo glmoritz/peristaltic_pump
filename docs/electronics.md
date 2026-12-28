@@ -434,6 +434,12 @@ would have held an open collector low). So the network has **no pull-up**:
    - the motor is a **NEMA 17 42HS40-1204, 1.2 A** (`motor/README.md`):
      start at **0.8 A → VREF ≈ 1.13 V**. Tune on the bench, and don't go
      above 1.0 A (VREF 1.41 V) without checking the heatsink.
+   - **Then check the board, still without the motor** (~45 s): JP1 pulled, USB
+     plugged in, 19 V on, both modules fitted, then
+     `python3 firmware/scripts/board_check.py /dev/ttyACM0` (needs pyserial).
+     It resets the pump, reads the TMC2209 over UART, and checks EN, DIR,
+     MS1/MS2, the STEP pulses and the driver's error flags. Without the 19 V
+     only the UART echo is checked.
 5. Power off, plug in the motor (**never plug or unplug the motor while the
    driver is powered**), then fit the TMC2209.
    - If the rotor turns the wrong way, swap the two wires of one coil (for

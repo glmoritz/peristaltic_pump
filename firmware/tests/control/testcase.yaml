@@ -4,4 +4,4 @@ tests:
     integration_platforms:
       - native_sim
     tags: pump
-    timeout: 120
+    timeout: 1800

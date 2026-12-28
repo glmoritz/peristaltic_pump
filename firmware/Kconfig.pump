@@ -108,13 +108,35 @@ config PUMP_DRAIN_MAX_S
 	help
 	  Full speed then proves whether L is stuck wet.
 
+config PUMP_DRAIN_GRACE_S
+	int "DRAIN this long before it starts to speed up (s)"
+	default 120
+
+config PUMP_DRAIN_SPEEDUP_S
+	int "Then faster by its own flow every (s)"
+	default 300
+	range 10 3600
+	help
+	  Gets L dry even when water comes in gulps and the guard, which
+	  assumes a steady inflow, is fooled.
+
+config PUMP_L_CHATTER_S
+	int "L wet twice within this time counts as chatter (s)"
+	default 60
+
+config PUMP_L_CHATTER_N
+	int "Chatter count (up when short, down when long) that makes L unreliable"
+	default 5
+	help
+	  H is not called stuck wet on the word of an unreliable L.
+
 config PUMP_EMPTY_MARGIN_ML
 	int "Extra volume pumped before a sensor is called stuck wet (mL)"
 	default 20
 
 config PUMP_H_CHECK_PERMILLE
 	int "H check: inflow collected, per-mille of v_lh_ml"
-	default 1300
+	default 1400
 	range 1100 1800
 	help
 	  The pump stops until this much should have come in. More finds H
@@ -122,7 +144,7 @@ config PUMP_H_CHECK_PERMILLE
 
 config PUMP_H_CHECK_TRIES
 	int "H checks failed in a row -> H stuck dry"
-	default 2
+	default 4
 
 config PUMP_H_CHECK_CYCLES
 	int "Steady inflow measurements needed before an H check"
@@ -487,10 +509,10 @@ config PUMP_DEF_NIGHT_CAP_MLH
 
 config PUMP_DEF_MAX_BOOSTS
 	int "max_boosts: boosts in one DRAIN before EMERGENCY"
-	default 1
+	default 0
 
 config PUMP_DEF_T_DRAIN_S
-	int "t_drain_s: H wet this long in DRAIN -> boost (s)"
+	int "t_drain_s: H wet this long -> boost or EMERGENCY (s)"
 	default 60
 
 config PUMP_DEF_T_FAIL_S

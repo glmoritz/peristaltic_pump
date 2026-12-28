@@ -123,8 +123,8 @@ behind the AC indoor unit.
   - **DRY state (2026-12-20)**: after IDLE lasts `t_dry_delay_s` (1 h)
     outside the night window, pump `v_dry_ml` (60) at `q_dry_mlh` (1500) so
     the reservoir dries (algae). Once per dry spell; L wet → FILL; night →
-    abort. `v_below_l_ml` default 50 → 35 (below L is now 60 mL). 18 ztests
-    pass, incl. 3 dry-out ones. HA state enum has `dry`.
+    abort. `v_below_l_ml` default 50 → 35 (below L is now 60 mL). 3 dry-out
+    ztests. HA state enum has `dry`.
   - Follows `workspace/docs/firmware-guidelines.md` (outer repo):
     - init-only `main.c`;
     - the control thread `ctl_task.c` runs a 100 ms `k_timer` cycle: inputs →
@@ -134,7 +134,8 @@ behind the AC indoor unit.
     - every constant in `Kconfig.pump`.
   - `control.c` is a pure function. Its closed-loop test is a ztest:
     `west build -p always -b native_sim -d build-test tests/control &&
-    ./build-test/zephyr/zephyr.exe`. Run it after any control change.
+    ./build-test/zephyr/zephyr.exe`. Run it after any control change; faster, in
+    parallel: `sh tests/control/run.sh` (31 tests, ~90 s).
   - Build in the container: `west build -b native_sim`, or for the pump
     `west build --sysbuild -b esp32c3_supermini` (MCUboot; a plain C3 build is
     refused on purpose).
@@ -183,8 +184,10 @@ behind the AC indoor unit.
 - **Stuck sensors (2026-12-22, design.md §6.3, firmware/README.md)**: the user
   requires either sensor to be safe stuck in either state. `control.c` has a
   worst-case level guard (`v_max_ul`, `q_in_max_mlh`, `k_guard`) that never relies on
-  H. Keep it that way: every change must pass `test_stuck_*`. The H check obeys the
-  guard too. Optional float (`float_fitted`, GPIO3) and `AcState` hint are in. Not tested on
+  H. Keep it that way: every change must pass `test_stuck_*`, `test_slugs_*` and
+  `test_fault_*`. The H check obeys the guard too. 2026-12-28: gulps (even, Poisson),
+  flicker and faults in every state simulated; a wrong "stuck" verdict must never
+  stop the pump for good. Limits: design.md §6.3. Optional float (`float_fitted`, GPIO3) and `AcState` hint are in. Not tested on
   hardware or against a real HA yet.
 - Next steps:
   1. The user prints the skirt and feet, tests the pump head (torque test,
