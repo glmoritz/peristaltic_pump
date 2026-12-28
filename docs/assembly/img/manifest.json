@@ -302,7 +302,7 @@
    "n": 16,
    "section": "Electronics",
    "title": "Solder the board",
-   "note": "Cut the board to 82.8 x 55.9 mm, then solder by following docs/electronics.md (bridges, low parts, then sockets). Set the buck to 5.0 V BEFORE fitting the ESP32 and the sensors.",
+   "note": "Follow docs/electronics/soldering_guide.pdf: 9 steps, every pad named. Nothing is wired on the copper side. Set the buck to 5.0 V BEFORE fitting the ESP32 and the sensors.",
    "times": 1,
    "img": "docs/assembly/img/step_16.png",
    "callouts": [
@@ -356,7 +356,7 @@
    "n": 19,
    "section": "Electronics",
    "title": "Cables and lid",
-   "note": "Sensor cable (left) and PSU cable (right) come up through the holes in the floor: zip-tie each to the post beside its hole, then run it up the side to J3 / J1. The motor cable, already inside, goes up the right side to J2. Leave a drip loop in each outside cable.",
+   "note": "Sensor cable (left) and PSU cable (right) come up through the holes in the floor: zip-tie each to the post beside its hole, then run it up the side to J3 / J1. The motor cable, already inside, goes up the right side and plugs onto J2 (one coil on the lower two pins, the other on the upper two). Leave a drip loop in each outside cable.",
    "times": 1,
    "img": "docs/assembly/img/step_19.png",
    "callouts": [

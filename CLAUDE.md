@@ -26,7 +26,7 @@ behind the AC indoor unit.
   done**: local control, simulator, shell, and Wi-Fi portal, MQTT + HA
   discovery, Tasmota-style commands and night mode. It builds for the C3 and
   native_sim; M2 is tested on native_sim against Mosquitto and HA. **M2.2 adds
-  MCUboot + OTA**, tested the same way. Design doc v0.20.
+  MCUboot + OTA**, tested the same way. Design doc v0.23.
   - **2026-12-20 redesign** (design.md v0.20): NEMA 17 motor, the "brick",
     no strainer + daytime dry-out. See the bullets below.
   - CAD (`cad/`): pump head, reservoir, and the electronics housing on the
@@ -37,20 +37,30 @@ behind the AC indoor unit.
     5-hole strip, centre pair, strip, skipped hole, inner pair. The halves are
     **6.6 mm apart (off-grid)**, so no part spans them. The two lines of a pair
     are separate tracks. Both outer pairs are cut off: 28 hole columns A–AB
-    × 18 rows. The user bought it to replace the 5 × 7 cm stripboard,
+    × 22 rows. The user bought it to replace the 5 × 7 cm stripboard,
     because it is easier to solder.
-    - It is laid out hole by hole in `cad/stripboard.py` (name kept), which
-      holds the data, a connectivity/DRC check and the drawings. Run
-      `python3 cad/stripboard.py` after any change.
+    - **Re-routed 2026-12-28 to the user's rules; keep them**: no wire,
+      bridge or cut on the copper side; one lead per hole; jumpers easy to
+      see (straight, none crossing); the user must always know which pads to
+      solder. 21 jumpers. 19 V stays in the right half; rails F/W GND, G/V
+      3V3, M +5 V. New row = old row + 2.
+    - The user **already soldered a board to the previous layout** and may save
+      it: `docs/electronics/old_board/` (frozen copy + checklist, from commit
+      307416a). Same nets, firmware and box; hole names and J2 order differ.
+      Ask which board they mean before naming a hole.
+    - It is laid out hole by hole in `cad/stripboard.py` (name kept): the
+      data and the checker, which enforces those rules. Run
+      `python3 cad/stripboard.py` after any change; it also redraws
+      **`docs/electronics/soldering_guide.pdf`** (`cad/solder_guide.py`), the
+      document the user solders from.
     - Columns have real positions (`X(c)`, the gaps included); bodies are
-      in X units. 12 copper-side solder bridges, 5 insulated top links,
-      5 insulated wires underneath, 1 drilled hole. The ESP32 and the TMC2209
-      each straddle their half's centre pair.
-    - **JP1** (G18–H18) is the ESP32's 5 V jumper: pull it to debug over
+      in X units. The ESP32 and the TMC2209 each straddle their half's
+      centre pair.
+    - **JP1** (C2–C3) is the ESP32's 5 V jumper: pull it to debug over
       USB with the motor energized (USB and buck never meet).
-    - Pair F/G carries GND and +5V on its two lines: the builder must beep
-      them apart before soldering (the checker prints this note).
-    - All cables go to 5.08 mm screw terminals. Since 2026-12-20 the box is
+    - J1 (PSU) and J3 (sensors) are 5.08 mm screw terminals; J2 (motor) is a
+      4-pin 2.54 mm header, 1B 1A 2A 2B from the bottom.
+    - Since 2026-12-20 the box is
       103.8 × 35 × 86.7 mm, part of the **brick** (design.md §4.8): PSU and
       sensor cables come up through the **floor** (zip-tie posts), the motor
       cable through aligned back-wall slots from the skirt, USB-C through the
@@ -72,8 +82,9 @@ behind the AC indoor unit.
   - Edit dimensions only in `cad/params.py`, except the board layout, which
     lives in `cad/stripboard.py`. `params.PCB_PARTS` is derived from it, and
     the housing openings follow it.
-- GUI-only work (colours, saved camera, instruction renders) runs the FreeCAD
-  GUI off-screen with `QT_QPA_PLATFORM=offscreen`. In GUI mode `print()` is
+- GUI-only work (colours, saved camera, instruction renders) needs a **desktop
+  session**: the AppImage forces the xcb platform, and Qt's `offscreen` one has
+  no OpenGL. `build.sh instructions` stops with an error without one. In GUI mode `print()` is
   invisible, so those scripts log to `cad/out/.*.log`.
 - Camera direction: set it through `guiutil.set_view` (Coin orientation).
   `setViewDirection` does not work there because of the view animation.
@@ -142,8 +153,7 @@ behind the AC indoor unit.
     The simulator runs with `zephyr.exe -uart_stdinout` and the `sim …`
     commands.
   - Pin plan (design.md §5.2): STEP 7, EN 21, UART TX 5 / RX 10, level 0/1,
-    button 4. **TMC DIR is strapped to GND** on the board. GPIO6 is spare
-    (the old stripboard tied it to GND). `dir-gpios` points at unwired
+    button 4. **TMC DIR is strapped to GND** on the board. GPIO6 is spare. `dir-gpios` points at unwired
     GPIO20 only because the driver requires it.
   - M2 is done (design.md §6.5, firmware/README.md). Rule: the control loop
     (`main`) never blocks. Observers only get `app.h` (spinlock snapshot,
@@ -194,8 +204,9 @@ behind the AC indoor unit.
      choose the gap insert), does the sensor cup test (Q15), then prints
      the reservoir (watertightness). Feed the results back into
      `params.py` and design.md.
-  2. The user cuts and solders the board (docs/electronics.md §1, §4).
-     Still [TBC]: lines F and G must not beep together, the SuperMini row
+  2. The user cuts and solders the board (docs/electronics/soldering_guide.pdf).
+     Still [TBC]: rails F/G and V/W must not beep together, does the motor
+     cable have a 2.54 mm plug for J2, the SuperMini row
      spacing (15.24 assumed)
      and USB offset, the buck's max input voltage. Confirmed on
      2026-12-01: SuperMini 5V row on the right (USB up), TMC2209 "V985" EN

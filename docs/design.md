@@ -1,6 +1,6 @@
 # Quiet Condensate Peristaltic Pump — Design Document
 
-Status: **draft v0.22** (2026-12-28) — requirements, concept, CAD v1 (`cad/`), electronics ([electronics.md](electronics.md)) and assembly instructions ([assembly/](assembly/README.md)).
+Status: **draft v0.23** (2026-12-28) — requirements, concept, CAD v1 (`cad/`), electronics ([electronics.md](electronics.md)) and assembly instructions ([assembly/](assembly/README.md)).
 This file is the single source of truth for the project and will evolve until
 the working prototype. Values marked **[TBC]** are assumptions waiting for a
 measurement or confirmation; see [Open questions](#11-open-questions).
@@ -455,8 +455,9 @@ the float can be added later without reprinting the lid.
 > one **1N5819** Schottky for reverse polarity (it feeds VM, and the buck runs
 > from VM), and an R2 10 k pull-up on EN. The board is a **10 × 10 cm
 > breadboard-style board cut to 82.8 × 55.9 mm** (5-hole strips between vertical
-> bus lines, two halves 6.6 mm apart), laid out hole by hole in `cad/stripboard.py`, with screw
-> terminals for every cable.
+> bus lines, two halves 6.6 mm apart), laid out hole by hole in `cad/stripboard.py`. It is soldered
+> by following the **[soldering guide](electronics/soldering_guide.pdf)**. Screw terminals for the PSU
+> and the sensors, a 4-pin header for the motor.
 
 ### 5.1 Block diagram
 
@@ -517,7 +518,7 @@ layout (2026-12-01) and kept unchanged for the breadboard-style board
 | 1 | Level sensor HIGH (input, divider + RC) |
 | 4 | Push button, optional (mute alarm, hold 5 s → Wi-Fi portal) |
 | 5 | TMC2209 UART TX → 1 kΩ → PDN_UART (used from phase 2) |
-| 6 | Spare, unwired (on the first stripboard it shared the GND strip with TMC DIR; now it has a strip of its own) |
+| 6 | Spare, unwired |
 | 7 | TMC2209 STEP |
 | 10 | TMC2209 UART RX ← PDN_UART (used from phase 2) |
 | 20 | Unwired. Only satisfies the step/dir driver's mandatory `dir-gpios` |
@@ -1020,8 +1021,7 @@ the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
   a cover, a parts inventory and 18 steps.
 - **Board layout**: `cad/stripboard.py` holds the hole-by-hole layout,
   checks its connectivity (nets, shorts, isolated pins, parts under bodies),
-  lists the bus pairs whose two lines carry different nets,
-  and draws both sides plus the build tables in `docs/electronics/`. The
+  and the wiring rules, and `cad/solder_guide.py` draws the soldering guide and both sides from it in `docs/electronics/`. The
   housing's openings come from the same data.
 - **CAD assumptions to verify on the bench** (all are parameters in
   `cad/params.py`):
@@ -1095,6 +1095,7 @@ the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
 | 2026-12-22 | 0.21 | **Place for an optional overflow float** on the reservoir lid (§4.9, `cad/overflow.py`): pad, hole and 2 inserts, closed by a cover plate. Float = styrofoam block, magnet and Hall switch. Board not touched |
 | 2026-12-22 | 0.21 | **Firmware: safe with any one sensor stuck** (§6.3): worst-case level guard, inflow measured on L cycles, H check, fault diagnosis, optional float input, `AcState` hint from HA. 18 ztests. Before it, H stuck dry overflowed without an alarm |
 | 2026-12-28 | 0.22 | **Firmware: gulps, flickering sensors, faults in every state** (§6.3) simulated; 31 ztests. Fixed: the pump could stop for good after a wrong verdict on a sensor. Dead-pump alarm ~80 s before the overflow (was ~20 s). `max_boosts` 1 → 0. TMC2209 register access documented (electronics.md §9) |
+| 2026-12-28 | 0.23 | **Board re-routed, and a soldering guide** (user: the old one was a mess to solder). Nothing on the copper side but solder joints, one lead per hole, no crossing jumpers: 21 straight jumpers on the component side replace 12 bridges + 10 wires + 1 cut. The 19 V stays in the right half; rails: GND, 3V3, 5 V. Same board size, mounting holes, nets and pin plan; rows renumbered (new = old + 2). **J2 is now a 4-pin 2.54 mm header**, 1B 1A 2A 2B from the bottom. Box floor: USB-C opening 14 × 10 → 14 × 14 mm (the port sits ~13.8 mm above the board on standard sockets). Guide: `docs/electronics/soldering_guide.pdf` |
 | 2026-12-20 | 0.20 | **Motor: NEMA 17 42HS40-1204** (the old one was unipolar). 1.2 A, 0.45 N·m, Ø5 × 24 shaft; start at 0.8 A RMS (VREF 1.13 V). CAD switched to the `nema17` rotor: the D-bore covers only the flat's length (15 mm, TBC), 1 M3 × 12 grub; new checks that the shaft clears the upper disc and the axles. Datasheet in `motor/` |
 | 2026-12-20 | 0.20 | **The brick** (§4.8): an open-bottom skirt under the pump base hides the motor (4 × M3 × 10 into the base, vent slots), the electronics box grows down to the same floor and gets 2 more screws into the skirt, the motor cable goes inside through aligned back-wall slots, PSU and sensor cables come in through the floor with zip-tie posts, 4 TPU feet. Mounting ears and the motor damper dropped: the brick sits loose like the Masterflow |
 | 2026-12-20 | 0.20 | **No strainer; a daytime dry-out instead.** Conical floor (2°) to a Ø11 × 1.5 sump under the 45°-cut hose end: below L 77 → 60 mL, L→H and H→lid unchanged. Firmware: new state `dry` (§6.3) with `v_dry_ml`, `q_dry_mlh`, `t_dry_delay_s`; `v_below_l_ml` 50 → 35 to keep the night IDLE clear of air. 3 new ztests (dries by day, waits for the day, AC back mid-dry); dead pump still alarms 20 s before the overflow at 1.5 L/h |

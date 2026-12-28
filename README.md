@@ -11,8 +11,9 @@ control; and it reports to Home Assistant over MQTT.
 
 - **[docs/design.md](docs/design.md)**: requirements, sizing, control
   strategy, decisions and open questions. This is the single source of truth.
-- **[docs/electronics.md](docs/electronics.md)**: perfboard layout,
-  connections, BOM, bring-up.
+- **[docs/electronics.md](docs/electronics.md)**: board layout,
+  connections, BOM, bring-up. To solder the board, use the
+  **[soldering guide (PDF)](docs/electronics/soldering_guide.pdf)**.
 - **[docs/assembly/](docs/assembly/README.md)**: LEGO-style assembly
   instructions ([PDF](docs/assembly/assembly_instructions.pdf)).
 - **[cad/](cad/README.md)**: parametric FreeCAD models, with print lists and

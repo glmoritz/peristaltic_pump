@@ -8,7 +8,7 @@ Generated from the parametric CAD: every picture is rendered by FreeCAD from the
 cad/build.sh instructions
 ```
 
-Electronics wiring and the perfboard layout: [../electronics.md](../electronics.md).
+Soldering the board, step by step: [../electronics/soldering_guide.pdf](../electronics/soldering_guide.pdf). Electronics in general: [../electronics.md](../electronics.md).
 
 ### Cover
 

@@ -186,7 +186,8 @@ def main():
              "Generated from the parametric CAD: every picture is rendered by FreeCAD from the same "
              "models that produce the STLs, so the instructions follow the design. To regenerate them:",
              "", "```sh", "cad/build.sh instructions", "```", "",
-             "Electronics wiring and the perfboard layout: [../electronics.md](../electronics.md).", ""]
+             "Soldering the board, step by step: [../electronics/soldering_guide.pdf](../electronics/soldering_guide.pdf). "
+             "Electronics in general: [../electronics.md](../electronics.md).", ""]
     for i, path in enumerate(paths, 1):
         title = "Cover" if i == 1 else "Parts" if i == 2 else \
             f"Step {man['steps'][i - 3]['n']}: {man['steps'][i - 3]['section']}: {man['steps'][i - 3]['title']}"

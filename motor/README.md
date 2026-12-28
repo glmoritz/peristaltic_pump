@@ -41,9 +41,10 @@ The diagram on the listing: coil A = **black + green**, coil B = **red + blue**
 **check the pairs with a multimeter**. About 2.5 Ω within a coil, open
 between the coils.
 
-On the board (electronics.md §5): J2 from the bottom is 2A, 1B, 1A, 2B. Coil A
-goes on the **middle two** poles, coil B on the **outer two**. Which way round
-each coil goes only sets the direction of rotation.
+On the board (electronics.md §5): J2 is a 4-pin 2.54 mm male header; from the
+bottom it is 1B, 1A, 2A, 2B. One coil goes on the **lower two** pins, the other
+on the **upper two**. Which way round each coil goes only sets the direction of
+rotation.
 
 ## Driving it (TMC2209, 19 V)
 

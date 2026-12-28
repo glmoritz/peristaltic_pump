@@ -9,7 +9,7 @@ interference checks run.
 cad/build.sh                 # everything (~2 min)
 cad/build.sh pump            # pump head only
 cad/build.sh reservoir       # reservoir only
-cad/build.sh electronics     # electronics housing + perfboard layout drawing
+cad/build.sh electronics     # electronics housing, board check, soldering guide, schematic
 cad/build.sh instructions    # LEGO-style assembly pages + PDF (docs/assembly/)
 ```
 
@@ -27,7 +27,8 @@ named `ref_*` are reference parts and are not printed.
 | `overflow.py` | optional overflow float on the reservoir lid, and its cover plate (built by `reservoir.py`) |
 | `electronics.py` | electronics housing (box + lid) bolted to the pump's back wall and the skirt; perfboard stand-in |
 | `schematic.py` | schematic drawn from the board netlist and checked against it (same parts, same nets) → `docs/electronics/schematic.png` + `.pdf` (host Python) |
-| `stripboard.py` | board layout for the breadboard-style board (data + connectivity/DRC check) → both-side drawings and build tables in `docs/electronics/` (host Python; also feeds `params.PCB_PARTS`) |
+| `stripboard.py` | board layout for the breadboard-style board (data + connectivity/DRC check; host Python; also feeds `params.PCB_PARTS`) |
+| `solder_guide.py` | draws `docs/electronics/soldering_guide.pdf` and the board pictures from that layout, one page per soldering step. Run through `stripboard.py` |
 | `guiutil.py` | GUI helpers: camera direction, render a scene to PNG |
 | `instructions.py` | renders the assembly steps and part thumbnails in FreeCAD (GUI, off-screen) |
 | `compose_instructions.py` | lays out the instruction pages and the PDF with PIL (host Python) |
@@ -204,6 +205,22 @@ Hardware: 4× M3 × 8 (box → 2 pump inserts + 2 skirt inserts), 4× M2 × 6
 self-tapping (board → studs), 4× M3 × 10 + 4 M3 heat-set inserts (lid),
 2 small zip ties (PSU and sensor cables to the floor posts). Wiring, BOM and bring-up:
 [docs/electronics.md](../docs/electronics.md).
+
+## Sliced plates (Bambu X1C, 0.4 mm, textured PEI)
+
+`cad/print/build.sh [plate]` turns the STLs into print position and slices them
+into `cad/print/out/` (gitignored): `<plate>.gcode.3mf` is ready to print,
+`<plate>.3mf` is the editable project. Plates, orientation, walls and infill
+are in `cad/print/print.json`; the pipeline is adapted from hello_eink's case.
+
+| Plate | Parts | Filament | Slicer estimate |
+|-------|-------|----------|-----------------|
+| `rotor` | lower rotor, NEMA 17: 6 walls, 100 % | black PETG | 0h42, 24 g |
+| `brick` | skirt and box: 4 walls, 100 %; lid (no load): 3 walls, 40 % | black PETG | 5h16, 182 g |
+| `feet-tpu` | 4 feet, 100 % | TPU (Generic TPU preset) | 0h19, 2 g |
+| `reservoir` | body, lid, overflow cover | black PETG | **blocked** until the sensor trip height is measured (Q15) |
+
+The parts reused from the old pump head are not on any plate.
 
 ## Assembly instructions
 
