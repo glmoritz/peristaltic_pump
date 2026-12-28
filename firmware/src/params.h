@@ -36,6 +36,7 @@ struct app_params {
 	int32_t night_start_ch;   /* night start, local time, hundredths of an hour */
 	int32_t night_end_ch;     /* night end, local time, hundredths of an hour */
 	int32_t tz_ch;            /* UTC offset, hundredths of an hour (-300 = UTC-3) */
+	int32_t float_fitted;     /* bool: the overflow float is installed */
 	int32_t tele_period_s;    /* MQTT telemetry heartbeat */
 };
 

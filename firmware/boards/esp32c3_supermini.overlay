@@ -3,7 +3,7 @@
  * cad/stripboard.py; design.md §5.2):
  *   GPIO7  STEP          GPIO21 EN (+ 10k pull-up)
  *   GPIO0  level L       GPIO1  level H       GPIO4  button (optional)
- *   GPIO5  UART TX -> 1k -> PDN_UART, GPIO10 UART RX = PDN_UART (phase 2)
+ *   GPIO5  UART TX -> 1k -> PDN_UART, GPIO10 UART RX = PDN_UART
  * TMC DIR is strapped low on the board: reverse the motor by swapping one
  * coil's wires, or in phase 2 with GCONF.shaft. GPIO6 is spare and unwired.
  * GPIO20 is unwired and only serves the driver's
@@ -12,11 +12,13 @@
  */
 
 #include <zephyr/dt-bindings/gpio/gpio.h>
+#include <zephyr/dt-bindings/pinctrl/esp32c3-pinctrl.h>
 
 / {
 	aliases {
 		pump-driver = &tmc2209;
 		pump-motion = &pump_motion;
+		pump-driver-uart = &uart1;
 	};
 
 	zephyr,user {
@@ -31,6 +33,12 @@
 		level-low-gpios = <&gpio0 0 GPIO_ACTIVE_LOW>;
 		level-high-gpios = <&gpio0 1 GPIO_ACTIVE_LOW>;
 
+		/* Optional overflow float (design.md §4.9): open-collector Hall
+		 * switch, low = float hanging, open = high water or a cut wire.
+		 * Ignored unless the tunable float_fitted is on.
+		 */
+		level-float-gpios = <&gpio0 3 (GPIO_ACTIVE_HIGH | GPIO_PULL_UP)>;
+
 		/* Optional push button on two wires (electronics.md). No buzzer
 		 * on this board: the alarm goes to Home Assistant.
 		 */
@@ -40,8 +48,7 @@
 	/*
 	 * TMC2209 StepStick in standalone mode: EN only. MS1/MS2 are left
 	 * open (8 microsteps), so no m0/m1 GPIOs; micro-step-res records the
-	 * strapping. PDN_UART on GPIO5 (TX, via 1k) / GPIO10 (RX) is wired for
-	 * phase 2 (design.md §6.5).
+	 * strapping. Its registers are read over uart1, below.
 	 */
 	tmc2209: tmc2209 {
 		compatible = "adi,tmc2209";
@@ -75,4 +82,39 @@
 	step_counter: counter {
 		status = "okay";
 	};
+};
+
+/*
+ * The TMC2209's single-wire UART: TX through 1k onto the PDN_UART line, RX
+ * straight on it, so we hear our own bytes and then the answer. The chip
+ * detects the baud rate. Diagnostics (src/tmc2209.c).
+ */
+&pinctrl {
+	uart1_tmc: uart1_tmc {
+		group1 {
+			pinmux = <UART1_TX_GPIO5>;
+			output-high;
+		};
+
+		group2 {
+			pinmux = <UART1_RX_GPIO10>;
+			bias-pull-up;
+		};
+	};
+};
+
+&uart1 {
+	status = "okay";
+	current-speed = <115200>;
+	pinctrl-0 = <&uart1_tmc>;
+	pinctrl-names = "default";
+};
+
+/* The board file puts these on pins we use (GPIO4-7 and GPIO10). */
+&spi2 {
+	status = "disabled";
+};
+
+&i2c0 {
+	status = "disabled";
 };

@@ -34,7 +34,28 @@ enum ctl_state {
 	CTL_EMERGENCY,    /* full speed until L is dry */
 	CTL_SENSOR_FAULT, /* L dry + H wet: latched until L is seen wet again */
 	CTL_DRY,          /* AC off for a while, daytime: pump the reservoir empty */
+	CTL_BLIND,        /* AC cools but both sensors stay dry: pump gently anyway */
 	CTL_STATE_COUNT,
+};
+
+/* What is wrong with the sensors (ctl.fault). sensor_fault = any but NONE. */
+enum ctl_fault {
+	CTL_FAULT_NONE = 0,
+	CTL_FAULT_MISMATCH,     /* L dry + H wet: one of them lies, not known which */
+	CTL_FAULT_L_STUCK_DRY,  /* H dried while L never got wet: H is trusted */
+	CTL_FAULT_L_STUCK_WET,  /* L wet after more than a full reservoir was pumped */
+	CTL_FAULT_H_STUCK_DRY,  /* H stayed dry in two H checks: L is trusted */
+	CTL_FAULT_H_STUCK_WET,  /* H wet after pumping it empty, L dry: H is ignored */
+	CTL_FAULT_FLOAT,        /* float says full after pumping it empty: ignored */
+	CTL_FAULT_COUNT,
+};
+
+/* The AC as told by Home Assistant. Only a hint: it expires, and it never
+ * stops the pump while a sensor sees water. */
+enum ctl_ac {
+	CTL_AC_UNKNOWN = 0,
+	CTL_AC_OFF,             /* makes no condensate: off, heating, fan */
+	CTL_AC_COOLING,         /* may make condensate */
 };
 
 /* Event bits, accumulated in ctl.events until the caller clears them. */
@@ -70,6 +91,14 @@ struct ctl_params {
 	int32_t q_dry_mlh;        /* DRY flow */
 	int32_t t_dry_delay_s;    /* IDLE this long (outside the night window) -> DRY */
 	int32_t t_sensor_fault_s; /* L dry + H wet this long -> SENSOR_FAULT */
+	int32_t q_in_max_mlh;     /* guard: largest inflow assumed possible, 0 = guard off */
+	fix16_t k_guard;          /* guard: real / believed displacement, worst case (< 1) */
+	int32_t v_above_h_ml;     /* reservoir volume between H and the lid */
+	int32_t v_fill_max_ml;    /* guard: highest possible level above L that ends FILL */
+	int32_t t_h_check_s;      /* H not seen wet this long -> check it, 0 = never */
+	int32_t q_blind_mlh;      /* BLIND flow, 0 = only warn */
+	int32_t t_ac_dry_s;       /* AC cooling with L dry this long -> warning, BLIND */
+	int32_t t_dry_ac_off_s;   /* replaces t_dry_delay_s when the AC is known to be off */
 };
 
 /* What the controller needs from the world, once per cycle. */
@@ -79,12 +108,15 @@ struct ctl_in {
 	bool high_is_wet;    /* debounced H sensor */
 	int64_t pumped_ul;   /* volume moved by the motor since boot (monotonic) */
 	bool night_active;   /* the night window: night cap, and no dry-out */
+	bool float_is_wet;   /* overflow float lifted, debounced; false when not fitted */
+	enum ctl_ac ac;      /* the AC, UNKNOWN when nobody told us lately */
 };
 
 /* What the controller asks for. */
 struct ctl_out {
 	int32_t flow_cmd_mlh; /* pump flow to run at */
 	bool fast_ramp;       /* reach it with the fast (emergency) ramp */
+	bool must_pump;       /* safety: overrides manual runs and calibration */
 };
 
 /* Start point of an inflow measurement. */
@@ -101,7 +133,10 @@ struct ctl {
 	fix16_t last_meas_mlh;      /* last raw inflow measurement (diagnostic) */
 	uint32_t n_measurements;    /* measurements since boot */
 	bool problem;               /* pump cannot clear H: HA "Problem" */
-	bool sensor_fault;          /* L dry + H wet (latched) */
+	bool sensor_fault;          /* fault != CTL_FAULT_NONE (latched) */
+	enum ctl_fault fault;       /* which one */
+	bool overflow;              /* the float says the water is near the lid */
+	bool ac_dry;                /* warning: the AC cools, but no water is seen */
 	uint32_t events;            /* CTL_EV_* since the caller last cleared them */
 
 	/* Internal. */
@@ -119,6 +154,25 @@ struct ctl {
 	bool dried;                 /* dry-out done since L was last wet */
 	int64_t pumped_dry_ul;      /* pumped volume when DRY started */
 	int64_t pumped_now_ul;      /* pumped volume at the current step (for enter()) */
+	int64_t last_ms;            /* previous step */
+	int64_t last_pumped_ul;     /* pumped volume at the previous step */
+	int64_t v_max_ul;           /* guard: highest possible level above L (L wet) */
+	int64_t guard_rem;          /* remainder of its inflow division */
+	bool guard_full;            /* the water may be near the lid: v_max at its limit */
+	int64_t v_empty_ul;         /* highest possible volume above empty, for the H-wet and float checks */
+	int64_t pumped_h_dry_ul;    /* pumped volume when H became dry */
+	int64_t t_high_seen_ms;     /* H last seen wet, or last checked */
+	bool h_checked;             /* H was checked or seen since boot */
+	bool h_checking;            /* H check running: FILL with the pump stopped */
+	int64_t t_h_check_ms;       /* it started */
+	int32_t n_h_missed;         /* H checks failed in a row */
+	int32_t n_l_cycles;         /* whole-cycle measurements in a row that agree */
+	fix16_t q_cycle_mlh;        /* the last of them */
+	int64_t t_ac_cooling_ms;    /* AC cooling and L dry since; -1 = not */
+	bool float_ignored;         /* the float is stuck wet */
+	bool float_saw_high;        /* H was wet while the float was */
+	int64_t pumped_float_ul;    /* pumped volume when the float last read wet */
+	struct ctl_ref cycle;       /* L wet edge: a whole cycle needs no H and no V_LH */
 	struct ctl_ref rise;        /* set on the L wet edge in FILL */
 	struct ctl_ref fall;        /* set on the H dry edge in DRAIN/EMERGENCY */
 };
@@ -135,9 +189,13 @@ void ctl_step(struct ctl *c, const struct ctl_in *in, struct ctl_out *out);
 /* Forget running measurements (e.g. a manual run moved water). */
 void ctl_invalidate(struct ctl *c);
 
+/* H was repaired, or is in doubt: forget "H stuck dry" and check H again soon. */
+void ctl_sensor_check(struct ctl *c);
+
 /* q̂ rounded to whole mL/h (status, persistence). */
 int32_t ctl_q_hat_mlh(const struct ctl *c);
 
 const char *ctl_state_name(enum ctl_state s);
+const char *ctl_fault_name(enum ctl_fault f);
 
 #endif /* PUMP_CONTROL_H_ */

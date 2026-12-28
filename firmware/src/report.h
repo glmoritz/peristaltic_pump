@@ -34,6 +34,7 @@ void jw_obj_open(struct jw *w, const char *key);     /* key NULL: bare { */
 void jw_obj_close(struct jw *w);
 
 /* tele/<topic>/SENSOR: the pump. Returns the length, or -ENOSPC. */
+const char *report_ac_name(enum ctl_ac ac);
 int report_sensor(char *buf, size_t size, const struct app_status *st);
 /* tele/<topic>/STATE: device and network diagnostics. */
 int report_state(char *buf, size_t size);

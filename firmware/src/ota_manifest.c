@@ -99,7 +99,7 @@ int ota_manifest_parse(char *json, size_t len, struct ota_manifest *out)
 
 bool ota_reboot_ok(const struct app_status *st, int64_t waited_s)
 {
-	const bool healthy = !st->problem && !st->sensor_fault && !st->manual &&
+	const bool healthy = !st->problem && !st->sensor_fault && !st->overflow && !st->manual &&
 			     (st->state != CTL_EMERGENCY) && (st->state != CTL_SENSOR_FAULT);
 
 	return healthy && !st->high_wet &&

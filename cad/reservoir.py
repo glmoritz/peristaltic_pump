@@ -8,7 +8,8 @@ Layout (top view, origin at the box centre):
   -y wall  : L (low) level sensor
   (+x,-y)  : pickup corner — hose comes down through the lid into a sump, the lowest
              point of a conical floor (no strainer: it would clog with algae)
-  lid      : AC drain inlet collar, pickup hose grip collar, vent
+  lid      : AC drain inlet collar, pickup hose grip collar, vent, and a pad for the
+             optional overflow float (overflow.py) or its cover plate
 """
 import os
 import sys
@@ -18,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import FreeCAD as App  # noqa: E402
 import Part  # noqa: E402
 
+import overflow as O  # noqa: E402
 import params as P  # noqa: E402
 from cadlib import (V, OUT_DIR, box, cyl, cyl_dir, ring, rounded_box, polar,  # noqa: E402
                     fuse_all, export_part, save_doc, report, check_no_overlap, render)
@@ -169,6 +171,7 @@ def make_lid():
     s = s.fuse(ring(6.0, 3.4, TOP - 0.01, TOP + 6, px, py))
     s = s.cut(cyl(3.4, H - 1, TOP + 7, px, py))
     s = s.cut(cyl(P.VENT_D / 2, H - 1, TOP + 1, 0, IY2 - 8))
+    s = O.add_lid_pad(s)
     return s.removeSplitter()
 
 
@@ -204,12 +207,17 @@ def main():
     for name, s in [("reservoir_body", body), ("reservoir_lid", lid)]:
         report(name, s)
         export_part(name, s, None)
+    ovf = O.make_parts()
+    for name in ("overflow_blank", "overflow_guide", "overflow_cap", "overflow_stem", "overflow_clip"):
+        report(name, ovf[name])
+        export_part(name, O.print_pose(name, ovf[name]), None)
 
     px, py = P.PICKUP_XY
     hose = make_hose()
     for n, s in [("reservoir_body", body), ("reservoir_lid", lid),
                  ("ref_sensor_screw_L", fuse_all(screws["L"])), ("ref_sensor_screw_H", fuse_all(screws["H"])),
-                 ("ref_sensor_L", sensors["L"]), ("ref_sensor_H", sensors["H"]), ("ref_hose", hose)]:
+                 ("ref_sensor_L", sensors["L"]), ("ref_sensor_H", sensors["H"]), ("ref_hose", hose),
+                 *[(n, ovf[n]) for n in O.FITTED]]:
         doc.addObject("Part::Feature", n).Shape = s
     save_doc(doc, "reservoir_assembly")
 
@@ -237,6 +245,7 @@ def main():
         print(f"  [info] sensor {n}: body z {zc - P.SENSOR_H / 2:.1f}..{zc + P.SENSOR_H / 2:.1f}, "
               f"screws at z {sensor_hole_z(zc):.1f}, boss bottom {zlow:.1f} (floor max {zfloor:.1f})")
         ok &= zlow > zfloor
+    ok &= O.checks(ovf, body, lid, [("pickup hose", hose)])
     # sensing face must be flat thin wall: nothing inside within the sensor footprint
     print(f"  ALL CHECKS {'PASSED' if ok else 'FAILED'}")
 
@@ -254,6 +263,7 @@ def main():
     print(f"  L -> H (measuring cup): {v_lh:5.1f} mL")
     print(f"  H -> lid underside (overflow margin): {v_head:5.1f} mL"
           f"  = {v_head / 1500 * 60:.1f} min at 1.5 L/h with a dead pump")
+    O.report_levels(ovf, zH, lambda z: water_volume(body, z, H))
     for q in (0.5, 1.0, 1.5):
         print(f"  at {q} L/h inflow and +-20 % pump offset: half-cycle "
               f"{v_lh / (0.2 * q * 1000) * 60:.0f} min")
@@ -266,6 +276,7 @@ def main():
     items = [(body, grey, 1.0), (hose, red, 1.0),
              (fuse_all(screws["L"] + screws["H"]), (0.7, 0.7, 0.72), 1.0),
              (sensors["L"], dark, 1.0), (sensors["H"], dark, 1.0)]
+    items += [(ovf[n], O.COLOUR[n], 1.0) for n in O.FITTED]
     render(os.path.join(OUT_DIR, "reservoir_assembly.png"), items + [(lid, grey, 0.25)],
            elev=24, azim=-52, title="Reservoir (lid translucent)")
     # section through the pickup, looking from -y
@@ -274,6 +285,11 @@ def main():
     sec += [(lvl_L.common(keep), (0.2, 0.5, 1.0), 0.45), (lvl_H.common(keep), (1.0, 0.3, 0.3), 0.45)]
     render(os.path.join(OUT_DIR, "reservoir_section.png"), sec, elev=8, azim=-90,
            title="Section at the pickup: blue = L trip, red = H trip")
+    # section through the overflow float, looking from -y
+    keep = box(-60, 60, P.OVF_XY[1], 60, -5, 90)
+    sec = [(s.common(keep), c, a) for s, c, a in items + [(lid, grey, 1.0), (lvl_H, (1.0, 0.3, 0.3), 0.45)]]
+    render(os.path.join(OUT_DIR, "overflow_section.png"), [i for i in sec if i[0].Volume > 0], elev=8, azim=-90,
+           title="Section at the overflow float (at rest): red = H trip")
     return ok
 
 

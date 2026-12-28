@@ -238,7 +238,7 @@
    "n": 14,
    "section": "Reservoir",
    "title": "Lid and pickup hose",
-   "note": "Cut the end of the pump's inlet hose at 45°. Feed it down through the small collar until it stands in the little sump on the floor (no strainer: it would clog). The AC drain hose just drops into the big collar.",
+   "note": "Cut the end of the pump's inlet hose at 45°. Feed it down through the small collar until it stands in the little sump on the floor (no strainer: it would clog). The AC drain hose just drops into the big collar. 2 inserts and the cover plate go on the pad (or the overflow float, next step).",
    "times": 1,
    "img": "docs/assembly/img/step_14.png",
    "callouts": [
@@ -247,8 +247,16 @@
      1
     ],
     [
+     "ovf_blank",
+     1
+    ],
+    [
+     "insert_m3",
+     2
+    ],
+    [
      "m3x8",
-     4
+     6
     ],
     [
      "hose",
@@ -258,11 +266,45 @@
   },
   {
    "n": 15,
+   "section": "Reservoir",
+   "title": "Option: overflow float",
+   "note": "Instead of the cover plate, before the lid goes on. Epoxy the 5 x 3 magnet into the stem. Clip, foam, clip: one above and one below the foam. No solvent glue: it melts styrofoam. The magnet's pocket faces the Hall switch. Test: push the foam up, the output must go open.",
+   "times": 1,
+   "img": "docs/assembly/img/step_15.png",
+   "callouts": [
+    [
+     "ovf_guide",
+     1
+    ],
+    [
+     "ovf_stem",
+     1
+    ],
+    [
+     "ovf_cap",
+     1
+    ],
+    [
+     "ovf_clip",
+     2
+    ],
+    [
+     "ovf_foam",
+     1
+    ],
+    [
+     "m3x10",
+     2
+    ]
+   ]
+  },
+  {
+   "n": 16,
    "section": "Electronics",
    "title": "Solder the board",
    "note": "Cut the board to 82.8 x 55.9 mm, then solder by following docs/electronics.md (bridges, low parts, then sockets). Set the buck to 5.0 V BEFORE fitting the ESP32 and the sensors.",
    "times": 1,
-   "img": "docs/assembly/img/step_15.png",
+   "img": "docs/assembly/img/step_16.png",
    "callouts": [
     [
      "board",
@@ -271,12 +313,12 @@
    ]
   },
   {
-   "n": 16,
+   "n": 17,
    "section": "Electronics",
    "title": "Box on the pump",
    "note": "Pull the motor cable through the slot in the box's back wall first. From inside the box, screw it to the 2 inserts in the pump's back wall and the 2 in the skirt. Press the 2 TPU feet into the box floor: the brick now stands on 4 feet.",
    "times": 1,
-   "img": "docs/assembly/img/step_16.png",
+   "img": "docs/assembly/img/step_17.png",
    "callouts": [
     [
      "ebox",
@@ -293,12 +335,12 @@
    ]
   },
   {
-   "n": 17,
+   "n": 18,
    "section": "Electronics",
    "title": "Board into the box",
    "note": "Components facing out, ESP32 USB-C towards the bottom opening.",
    "times": 1,
-   "img": "docs/assembly/img/step_17.png",
+   "img": "docs/assembly/img/step_18.png",
    "callouts": [
     [
      "board",
@@ -311,12 +353,12 @@
    ]
   },
   {
-   "n": 18,
+   "n": 19,
    "section": "Electronics",
    "title": "Cables and lid",
    "note": "Sensor cable (left) and PSU cable (right) come up through the holes in the floor: zip-tie each to the post beside its hole, then run it up the side to J3 / J1. The motor cable, already inside, goes up the right side to J2. Leave a drip loop in each outside cable.",
    "times": 1,
-   "img": "docs/assembly/img/step_18.png",
+   "img": "docs/assembly/img/step_19.png",
    "callouts": [
     [
      "elid",
@@ -448,6 +490,36 @@
   "res_lid": {
    "img": "docs/assembly/img/part_res_lid.png",
    "label": "Reservoir lid (printed)",
+   "inventory": true
+  },
+  "ovf_blank": {
+   "img": "docs/assembly/img/part_ovf_blank.png",
+   "label": "Overflow cover plate (printed)",
+   "inventory": true
+  },
+  "ovf_guide": {
+   "img": "docs/assembly/img/part_ovf_guide.png",
+   "label": "Float guide (printed, option)",
+   "inventory": true
+  },
+  "ovf_stem": {
+   "img": "docs/assembly/img/part_ovf_stem.png",
+   "label": "Float stem (printed, option)",
+   "inventory": true
+  },
+  "ovf_cap": {
+   "img": "docs/assembly/img/part_ovf_cap.png",
+   "label": "Float cap (printed, option)",
+   "inventory": true
+  },
+  "ovf_clip": {
+   "img": "docs/assembly/img/part_ovf_clip.png",
+   "label": "Float clip (printed, option)",
+   "inventory": true
+  },
+  "ovf_foam": {
+   "img": "docs/assembly/img/part_ovf_foam.png",
+   "label": "Styrofoam 25 × 25 × 8 (option)",
    "inventory": true
   },
   "board": {

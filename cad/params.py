@@ -196,6 +196,31 @@ SENSOR_H_TRIP_Z = 24.0             # 11 mm above L -> ~68 mL between sensors
 SENSOR_L_FACE = ("-y", -15.0)      # L sensor on the -y wall, centred at x = -15
 SENSOR_H_FACE = ("+x", 12.0)       # H sensor on the +x wall, centred at y = +12
 
+# Optional overflow float (overflow.py, design.md §4.9): a styrofoam float on a square
+# stem, a magnet in the stem's head, a Hall switch outside the cap. At rest the magnet
+# faces the switch; the float lifts it away. The lid always has the pad and the hole:
+# without the float, `overflow_blank` closes it.
+OVF_XY = (16.0, 10.0)          # between the AC inlet, the pickup hose and H's bosses
+OVF_PAD = (16.0, 32.0, 4.0)    # raised pad on the lid: x, y, height (room for the inserts)
+OVF_SCREW_Y = 11.0             # 2x M3 at +-11 from the stem
+OVF_HOLE_D = 10.0              # hole through lid and pad
+OVF_FOAM = (25.0, 25.0, 8.0)   # styrofoam block, cut by hand
+OVF_FOAM_RHO = 0.025           # g/cm3
+OVF_FOAM_Z = 22.0              # foam bottom at rest, above the INSIDE floor (H trips at 24)
+OVF_FOAM_SQUEEZE = 0.5         # the two clips press the foam this much
+OVF_STEM = 4.0                 # square stem: it cannot turn the magnet away
+OVF_STEM_HOLE = 5.0            # 0.5 mm play per side, so slime does not jam it
+OVF_CLIP_D = 14.0
+OVF_CLIP_T = 1.6
+OVF_NECK = 2.4                 # stem width left in the clip notches
+OVF_FLANGE_T = 2.5             # guide flange and cap flange
+OVF_MAGNET_D = 5.0             # neodymium 5 x 3, epoxied in
+OVF_MAGNET_T = 3.0
+OVF_MAGNET_BR = 1.2            # T, N35
+OVF_REST_UP = 1.0              # magnet centre above the Hall element at rest
+OVF_HALL_OPERATE_MT = 35.0     # A3144, worst case at 25 °C: must be exceeded at rest
+OVF_HALL_RELEASE_MT = (33.0, 5.0)  # A3144 release field, highest and lowest [TBC datasheet]
+
 # --------------------------------------------------------------------------
 # Electronics: perfboard + housing bolted to the pump head's +y (back) wall
 # --------------------------------------------------------------------------

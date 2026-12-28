@@ -222,6 +222,46 @@ AC runs again.
 - If L gets wet during DRY, the AC is back: FILL as usual. q̂ is not touched.
 - `v_dry_ml 0` turns it off.
 
+### A stuck sensor: the guard
+
+Either sensor may stick in either state without an overflow, as long as the
+pump works and the inflow stays below `q_in_max_mlh` [2 L/h]. While L is wet, the
+controller tracks the **highest level the water could have**: the largest inflow
+coming in, and a pump that moves only `k_guard` [0.8] of what it believes. H is
+not needed for it.
+
+- FILL ends when that bound reaches `v_fill_max_ml` [15 mL], so **H is seldom
+  reached** and the level moves in a narrow band above L.
+- In DRAIN the flow rises smoothly as the bound approaches the lid.
+- q̂ is measured over whole cycles, L wet edge to L wet edge: the level is the
+  same at both ends, so `q_in = V_pumped / t`.
+- `q_in_max_mlh 0` turns the guard off (the old saw-tooth between L and H).
+
+| `fault` | How it is found | Then |
+|---------|-----------------|------|
+| `mismatch` | L dry + H wet | `q_safe_mlh` until it is known which one lies |
+| `low_stuck_dry` | H dried, L never got wet | runs on H alone, stops when surely empty |
+| `low_stuck_wet` | L wet after more than a full reservoir was pumped | same |
+| `high_stuck_wet` | H wet after pumping below it, L dry | H ignored, runs on L alone |
+| `high_stuck_dry` | two H checks failed, or the float rose and H saw nothing | the guard already covers it |
+| `float_stuck_wet` | float up after a full reservoir was pumped | float ignored |
+
+**H check**: once per `t_h_check_s` [24 h], by day, one FILL runs with the pump
+stopped so the water must reach H. It obeys the guard, so it only finishes with
+an inflow above ~1.4 L/h. In dry weather a dead H can stay unreported (it is
+still safe). After repairing H, send `SensorCheck`.
+
+**Not covered**: both sensors stuck dry (looks like "AC off") needs the float; a
+dead pump can only be reported.
+
+**Overflow float** (`float_fitted` [off], GPIO3, design.md §4.9): full speed and
+`OVERFLOW` at once, whatever L and H say.
+
+**AC hint** (`AcState`): cooling with no water seen for `t_ac_dry_s` [30 min]
+turns `ACDRY` on and pumps gently (`blind`, `q_blind_mlh`). Off shortens the
+dry-out delay to `t_dry_ac_off_s` [10 min]. It never stops the pump, and it is
+forgotten after 10 min without news.
+
 The other cases (an impossible sensor pair, the night cap) are in
 [design.md §6.3](../docs/design.md#63-exceptions).
 
@@ -255,7 +295,8 @@ hal_espressif"*, the image was built with a blob download dropped (pcut's
 network). Rebuild the image (the Dockerfile now fails on that), or fetch the
 blob once in the container.
 
-Controller test (ztest, simulated time: 5 scenarios over days in 0.2 s):
+Controller test (ztest, simulated time: 18 scenarios, every stuck sensor under
+many loads; ~1 min. One alone: `zephyr.exe -test=control::test_steady`):
 
 ```sh
 west build -p always -b native_sim -d build-test tests/control
@@ -292,11 +333,48 @@ Tasmota layout; `<t>` is the topic, by default `condpump_<last 3 MAC bytes>`.
 | `tele/<t>/SENSOR` | pump telemetry JSON. Sent on change (at most 1/s), and every `TelePeriod` s |
 | `tele/<t>/STATE` | uptime, RSSI, IP, version, time, every `TelePeriod` s |
 | `stat/<t>/LOW` `HIGH` `PROBLEM` `SFAULT` `HOSE` `MANUAL` `NIGHT` | `ON` / `OFF`, retained, every edge, in order |
-| `stat/<t>/STATE` | `idle` / `fill` / `drain` / `emergency` / `sensor_fault` / `dry` |
+| `stat/<t>/OVERFLOW` `ACDRY` | the same: float up / AC cooling without water |
+| `stat/<t>/STATE` | `idle` / `fill` / `drain` / `emergency` / `sensor_fault` / `dry` / `blind` |
 | `stat/<t>/PARAMS` | all tunables, retained |
 | `stat/<t>/OTA` | firmware versions and update progress, retained |
 | `condpump/firmware` | the release on offer, retained; the pump subscribes |
 | `cmnd/<t>/<Command>` | a command; the answer goes to `stat/<t>/RESULT` |
+
+### Home Assistant automations
+
+Replace the entity ids and the topic. The second one is what really stops the
+water when the pump dies; `unavailable` covers a dead ESP32 or Wi-Fi.
+
+```yaml
+- alias: Tell the pump what the AC does
+  triggers:
+    - trigger: state
+      entity_id: climate.lg_ac
+    - trigger: time_pattern
+      minutes: "/2"
+  actions:
+    - action: mqtt.publish
+      data:
+        topic: cmnd/condpump_a1b2c3/AcState
+        payload: "{{ states('climate.lg_ac') }}"
+
+- alias: Pump alarm turns the AC off
+  triggers:
+    - trigger: state
+      entity_id:
+        - binary_sensor.condensate_pump_problem
+        - binary_sensor.condensate_pump_overflow_float
+      to: "on"
+    - trigger: state
+      entity_id: binary_sensor.condensate_pump_problem
+      to: unavailable
+      for: "00:05:00"
+  actions:
+    - action: climate.turn_off
+      target: {entity_id: climate.lg_ac}
+```
+
+`Sensor fault` and `Cooling without water` deserve a notification, not a stop.
 
 ### Commands
 
@@ -320,6 +398,8 @@ uart:~$ cmnd k_lo 0.85
 | `Calibrate` | `[rev]` | turn 20 revolutions into a measuring cup, then stop |
 | `CalibrateMl` | `<mL>` | sets `v_rev_ml` from what the cup collected |
 | `HoseReplaced` | | reset the hose revolution counter |
+| `AcState` | `cool` `dry` `off` `heat` `fan_only` `auto` | the AC mode, repeated by HA (below) |
+| `SensorCheck` | | check the high sensor again, after a repair |
 | `TestAlarm` | `[s]` | beep |
 | `Save` | | store q̂ and the counters now |
 | `MqttHost` `MqttPort` `MqttUser` `MqttPassword` `Topic` | value | MQTT reconnects by itself |

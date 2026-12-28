@@ -25,12 +25,15 @@
 #define V_L_TRIP_UL  ((int64_t)60 * 1000)
 #define V_H_TRIP_UL  ((int64_t)(60 + 65) * 1000)
 #define V_LID_UL     ((int64_t)(60 + 65 + 81) * 1000)
+#define V_FLOAT_UL   (V_LID_UL - (int64_t)52 * 1000) /* cad/overflow.py: 52..61 mL left */
 #define V_AIR_UL     ((int64_t)5 * 1000)
 #define HYST_UL      ((int64_t)3 * 1000)
 
 #define EFFICIENCY_PCT   85   /* real / believed displacement */
 #define RAMP_MLH_S       CONFIG_PUMP_DEF_RAMP_MLH_S
 #define RAMP_FAST_MLH_S  CONFIG_PUMP_DEF_RAMP_FAST_MLH_S
+
+enum stuck { WORKS = 0, STUCK_DRY, STUCK_WET };
 
 struct sensor {
 	bool raw;          /* with hysteresis, before the debounce */
@@ -48,23 +51,31 @@ struct plant {
 	bool dead;              /* hose slipped: motor turns, no water moves */
 	int64_t drying_until_ms; /* DRY (and its ramp-down) may pump air until then */
 	struct ctl_out out;     /* last command: kept across run() calls */
-	bool low_stuck_dry;     /* L sensor broken */
-	struct sensor low, high;
+	enum stuck low_stuck, high_stuck, float_stuck; /* broken sensors */
+	bool float_fitted;
+	enum ctl_ac ac;         /* AC state told to the controller */
+	struct sensor low, high, flt;
 };
 
 struct stats {
 	int64_t v_min_ul, v_max_ul;
 	bool overflow, air;     /* air: drawn outside a dry-out, which is the gurgle we avoid */
 	int64_t t_overflow_ms, t_problem_ms, t_emergency_ms;
-	int emergencies, problems, measurements, dry_outs;
+	int64_t t_overflow_flag_ms; /* the float was believed */
+	int emergencies, problems, measurements, dry_outs, l_cycles;
+	int32_t q_max_mlh;      /* fastest the motor ran */
+	int64_t speed_ms[4];    /* time below 0.75, 1.5, 2 and above 2 times q̂ */
 };
 
 typedef int32_t (*inflow_fn)(int64_t t_ms);
 
 static struct ctl_params params;
 
-static void sensor_update(struct sensor *s, int64_t v_ul, int64_t trip_ul, int64_t now)
+static void sensor_update(struct sensor *s, int64_t v_true_ul, enum stuck how, int64_t trip_ul,
+			  int64_t now)
 {
+	const int64_t v_ul = (how == WORKS) ? v_true_ul : ((how == STUCK_DRY) ? 0 : INT32_MAX);
+
 	if (!s->raw && (v_ul > trip_ul + HYST_UL)) {
 		s->raw = true;
 		s->since_ms = now;
@@ -126,8 +137,16 @@ static void run(struct plant *pl, struct ctl *c, struct stats *st, inflow_fn inf
 		st->v_min_ul = MIN(st->v_min_ul, pl->volume_ul);
 		st->v_max_ul = MAX(st->v_max_ul, pl->volume_ul);
 
-		sensor_update(&pl->low, pl->low_stuck_dry ? 0 : pl->volume_ul, V_L_TRIP_UL, t);
-		sensor_update(&pl->high, pl->volume_ul, V_H_TRIP_UL, t);
+		const bool l_was = pl->low.stable;
+
+		sensor_update(&pl->low, pl->volume_ul, pl->low_stuck, V_L_TRIP_UL, t);
+		sensor_update(&pl->high, pl->volume_ul, pl->high_stuck, V_H_TRIP_UL, t);
+		sensor_update(&pl->flt, pl->volume_ul, pl->float_stuck, V_FLOAT_UL, t);
+		st->l_cycles += (pl->low.stable && !l_was) ? 1 : 0;
+		const int32_t rel = (pl->motor_mlh * 100) / MAX(ctl_q_hat_mlh(c), 1);
+
+		st->speed_ms[(rel < 75) ? 0 : ((rel < 150) ? 1 : ((rel < 200) ? 2 : 3))] += CYCLE_MS;
+		st->q_max_mlh = MAX(st->q_max_mlh, pl->motor_mlh);
 
 		const struct ctl_in in = {
 			.now_ms = t,
@@ -135,6 +154,8 @@ static void run(struct plant *pl, struct ctl *c, struct stats *st, inflow_fn inf
 			.high_is_wet = pl->high.stable,
 			.pumped_ul = pl->pumped_ul,
 			.night_active = night,
+			.float_is_wet = pl->float_fitted && pl->flt.stable,
+			.ac = pl->ac,
 		};
 
 		ctl_step(c, &in, &out);
@@ -157,6 +178,9 @@ static void run(struct plant *pl, struct ctl *c, struct stats *st, inflow_fn inf
 				st->t_problem_ms = t;
 			}
 		}
+		if (c->overflow && (st->t_overflow_flag_ms < 0)) {
+			st->t_overflow_flag_ms = t;
+		}
 		c->events = 0u;
 	}
 	pl->out = out;
@@ -172,6 +196,7 @@ static void setup(struct plant *pl, struct ctl *c, struct stats *st, int32_t v0_
 		.t_overflow_ms = -1,
 		.t_problem_ms = -1,
 		.t_emergency_ms = -1,
+		.t_overflow_flag_ms = -1,
 	};
 	ctl_init(c, &params, q_hat0_mlh);
 }
@@ -252,6 +277,10 @@ ZTEST(control, test_steady)
 		 q, expect, st.measurements, st.v_min_ul / 1000, st.v_max_ul / 1000);
 	zassert_false(st.overflow || st.air, "overflow or air");
 	zassert_within(q, expect, expect / 10, "q_hat %d not ~%d", q, expect);
+	TC_PRINT("  %d L cycles in 24 h, fastest %d mL/h\n", st.l_cycles, st.q_max_mlh);
+	TC_PRINT("  time at <0.75, 0.75..1.5, 1.5..2, >2 times q_hat: %lld %lld %lld %lld min\n",
+		 st.speed_ms[0] / 60000, st.speed_ms[1] / 60000, st.speed_ms[2] / 60000,
+		 st.speed_ms[3] / 60000);
 	zassert_true(st.measurements > 20, "only %d measurements", st.measurements);
 	zassert_true(st.v_min_ul > V_L_TRIP_UL - 25000, "level fell to %lld uL", st.v_min_ul);
 	zassert_equal(st.problems, 0, "problem raised");
@@ -318,7 +347,7 @@ ZTEST(control, test_sensor_fault)
 	struct stats st;
 
 	setup(&pl, &c, &st, 100, 1000);
-	pl.low_stuck_dry = true;
+	pl.low_stuck = STUCK_DRY;
 	run(&pl, &c, &st, in_1000, 0, 4 * HOUR_MS, false);
 
 	zassert_true(c.sensor_fault, "sensor fault not detected");
@@ -430,6 +459,178 @@ ZTEST(control, test_dry_out_interrupted)
 	zassert_true((c.state == CTL_FILL) || (c.state == CTL_DRAIN), "state %s",
 		     ctl_state_name(c.state));
 	zassert_within(q, expect, (expect * 15) / 100, "q_hat %d", q);
+}
+
+/* ---- Any one sensor stuck, in either state (design.md §6.3) -------------------- */
+
+static int32_t jump_from_mlh, jump_to_mlh;
+static int64_t t_jump_ms;
+
+static int32_t in_jump(int64_t t)
+{
+	return (t < t_jump_ms) ? jump_from_mlh : jump_to_mlh;
+}
+
+/* Break sensors at t0 under every load and onset; the water must stay in the box. */
+static void stuck_case(const char *name, enum stuck low, enum stuck high, bool float_fitted,
+		       enum stuck flt, enum ctl_fault expect)
+{
+	static const int32_t jumps[][2] = {{300, 300},  {300, 2000},   {600, 2000}, {1000, 1000},
+					   {1000, 2000}, {1500, 1500}, {2000, 2000}, {0, 2000}};
+	int64_t worst_ul = 0;
+	int64_t slowest_ms = 0;
+
+	for (size_t k = 0; k <= ARRAY_SIZE(jumps); k++) {
+		for (int onset = 0; onset < 8; onset++) {
+			const int64_t t0 = (6 * HOUR_MS) + (onset * 7 * HOUR_MS) / 60 +
+					   ((k == ARRAY_SIZE(jumps)) ? (onset * HOUR_MS) / 3 : 0);
+			const inflow_fn inflow = (k == ARRAY_SIZE(jumps)) ? in_wavy : in_jump;
+			struct plant pl;
+			struct ctl c;
+			struct stats st;
+
+			if (k < ARRAY_SIZE(jumps)) {
+				jump_from_mlh = jumps[k][0];
+				jump_to_mlh = jumps[k][1];
+				t_jump_ms = t0; /* the worst moment: together with the fault */
+			}
+			setup(&pl, &c, &st, 100, 1000);
+			pl.float_fitted = float_fitted;
+			run(&pl, &c, &st, inflow, 0, t0, false);
+			zassert_false(st.overflow || c.sensor_fault, "%s: fault before it broke",
+				      name);
+			pl.low_stuck = low;
+			pl.high_stuck = high;
+			pl.float_stuck = flt;
+
+			/* When is it noticed? */
+			int64_t t = t0;
+
+			while (!c.sensor_fault && !c.problem && (t < t0 + 30 * HOUR_MS)) {
+				run(&pl, &c, &st, inflow, t, t + 60000, false);
+				t += 60000;
+			}
+			run(&pl, &c, &st, inflow, t, t + 6 * HOUR_MS, false);
+
+			worst_ul = MAX(worst_ul, st.v_max_ul);
+			slowest_ms = MAX(slowest_ms, t - t0);
+			zassert_false(st.overflow, "%s: overflow, load %d onset %d, %lld s after", name,
+				      (int)k, onset, (st.t_overflow_ms - t0) / 1000);
+			/* an H check needs > ~1.4 L/h; load 7 starts from a dry box */
+			if ((expect != CTL_FAULT_NONE) && (k < 7) &&
+			    ((jumps[k][1] >= 1500) || (expect != CTL_FAULT_H_STUCK_DRY))) {
+				zassert_equal(c.fault, expect, "%s: fault %s, load %d onset %d", name,
+					      ctl_fault_name(c.fault), (int)k, onset);
+			}
+			/* Repaired: the fault clears and the normal loop returns. */
+			pl.low_stuck = WORKS;
+			pl.high_stuck = WORKS;
+			pl.float_stuck = WORKS;
+			t += 6 * HOUR_MS;
+			run(&pl, &c, &st, in_1500, t, t + HOUR_MS, false);
+			t += HOUR_MS;
+			ctl_sensor_check(&c); /* the SensorCheck command */
+			run(&pl, &c, &st, in_1500, t, t + 30 * HOUR_MS, false);
+			zassert_false(st.overflow, "%s: overflow after the repair", name);
+			zassert_false(c.sensor_fault, "%s: fault %s stays after the repair", name,
+				      ctl_fault_name(c.fault));
+		}
+	}
+	TC_PRINT("%s: highest level %lld of %lld mL, noticed after at most %lld min\n", name,
+		 worst_ul / 1000, V_LID_UL / 1000, slowest_ms / 60000);
+}
+
+ZTEST(control, test_stuck_high_dry)
+{
+	stuck_case("H stuck dry", WORKS, STUCK_DRY, false, WORKS, CTL_FAULT_H_STUCK_DRY);
+}
+
+ZTEST(control, test_stuck_high_wet)
+{
+	stuck_case("H stuck wet", WORKS, STUCK_WET, false, WORKS, CTL_FAULT_H_STUCK_WET);
+}
+
+ZTEST(control, test_stuck_low_dry)
+{
+	stuck_case("L stuck dry", STUCK_DRY, WORKS, false, WORKS, CTL_FAULT_L_STUCK_DRY);
+}
+
+ZTEST(control, test_stuck_low_wet)
+{
+	stuck_case("L stuck wet", STUCK_WET, WORKS, false, WORKS, CTL_FAULT_L_STUCK_WET);
+}
+
+ZTEST(control, test_stuck_float_wet)
+{
+	stuck_case("float stuck wet", WORKS, WORKS, true, STUCK_WET, CTL_FAULT_FLOAT);
+}
+
+/* Two sensors dead at once: only the float can save the day. */
+ZTEST(control, test_both_dry_with_float)
+{
+	stuck_case("L and H stuck dry, float", STUCK_DRY, STUCK_DRY, true, WORKS, CTL_FAULT_NONE);
+}
+
+/* Not fitted: an open float input must change nothing. */
+ZTEST(control, test_float_not_fitted)
+{
+	struct plant pl;
+	struct ctl c;
+	struct stats st;
+
+	setup(&pl, &c, &st, 100, 1000);
+	pl.float_stuck = STUCK_WET;
+	run(&pl, &c, &st, in_1000, 0, 6 * HOUR_MS, false);
+	zassert_false(c.overflow || c.sensor_fault || st.overflow, "an unfitted float counted");
+}
+
+/* The H check finds a healthy H healthy: no false alarm in 10 days of any load. */
+ZTEST(control, test_no_false_alarm)
+{
+	static const inflow_fn loads[] = {in_1000, in_1500, in_steps, in_wavy, in_on_off};
+
+	for (size_t k = 0; k < ARRAY_SIZE(loads); k++) {
+		struct plant pl;
+		struct ctl c;
+		struct stats st;
+
+		setup(&pl, &c, &st, 100, 1000);
+		run(&pl, &c, &st, loads[k], 0, 240 * HOUR_MS, false);
+		zassert_false(st.overflow, "load %d: overflow", (int)k);
+		zassert_equal(st.problems, 0, "load %d: %d false alarms, last fault %s", (int)k,
+			      st.problems, ctl_fault_name(c.fault));
+		zassert_true((k != 1) || c.h_checked, "load %d: H never checked", (int)k);
+	}
+}
+
+/* AC hint: cooling with both sensors dry warns and pumps; off dries sooner; it never stops the pump. */
+ZTEST(control, test_ac_hint)
+{
+	struct plant pl;
+	struct ctl c;
+	struct stats st;
+
+	setup(&pl, &c, &st, 0, 500);
+	pl.low_stuck = STUCK_DRY;
+	pl.high_stuck = STUCK_DRY;
+	pl.ac = CTL_AC_COOLING;
+	run(&pl, &c, &st, in_on_off, 0, HOUR_MS, false);
+	zassert_true(c.ac_dry, "no warning");
+	zassert_equal(c.state, CTL_BLIND, "state %s", ctl_state_name(c.state));
+	pl.ac = CTL_AC_UNKNOWN; /* the hint expired */
+	run(&pl, &c, &st, in_on_off, HOUR_MS, HOUR_MS + 1000, false);
+	zassert_false(c.ac_dry, "the warning outlived the hint");
+
+	/* "Off" while water still comes in: the sensors win. */
+	setup(&pl, &c, &st, 100, 1000);
+	pl.ac = CTL_AC_OFF;
+	run(&pl, &c, &st, in_1000, 0, 6 * HOUR_MS, false);
+	zassert_false(st.overflow || (st.dry_outs > 0), "the hint beat the sensors");
+	/* Really off: dried out within the hour. */
+	run(&pl, &c, &st, in_back, 6 * HOUR_MS, 6 * HOUR_MS, false);
+	ac_back = false;
+	run(&pl, &c, &st, in_back, 6 * HOUR_MS, 7 * HOUR_MS, false);
+	zassert_equal(st.dry_outs, 1, "%d dry-outs", st.dry_outs);
 }
 
 ZTEST_SUITE(control, NULL, suite_setup, NULL, NULL, NULL);

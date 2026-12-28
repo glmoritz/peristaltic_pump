@@ -1,6 +1,6 @@
 # Assembly instructions (LEGO style)
 
-**[assembly_instructions.pdf](assembly_instructions.pdf)**, 20 pages, prototype v1 (2026-11-25).
+**[assembly_instructions.pdf](assembly_instructions.pdf)**, 21 pages, prototype v1 (2026-11-25).
 
 Generated from the parametric CAD: every picture is rendered by FreeCAD from the same models that produce the STLs, so the instructions follow the design. To regenerate them:
 
@@ -74,18 +74,22 @@ Electronics wiring and the perfboard layout: [../electronics.md](../electronics.
 
 ![Step 14: Reservoir: Lid and pickup hose](pages/page_16.png)
 
-### Step 15: Electronics: Solder the board
+### Step 15: Reservoir: Option: overflow float
 
-![Step 15: Electronics: Solder the board](pages/page_17.png)
+![Step 15: Reservoir: Option: overflow float](pages/page_17.png)
 
-### Step 16: Electronics: Box on the pump
+### Step 16: Electronics: Solder the board
 
-![Step 16: Electronics: Box on the pump](pages/page_18.png)
+![Step 16: Electronics: Solder the board](pages/page_18.png)
 
-### Step 17: Electronics: Board into the box
+### Step 17: Electronics: Box on the pump
 
-![Step 17: Electronics: Board into the box](pages/page_19.png)
+![Step 17: Electronics: Box on the pump](pages/page_19.png)
 
-### Step 18: Electronics: Cables and lid
+### Step 18: Electronics: Board into the box
 
-![Step 18: Electronics: Cables and lid](pages/page_20.png)
+![Step 18: Electronics: Board into the box](pages/page_20.png)
+
+### Step 19: Electronics: Cables and lid
+
+![Step 19: Electronics: Cables and lid](pages/page_21.png)

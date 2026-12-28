@@ -8,11 +8,12 @@
 
 int level_init(void);
 
-/* Read both sensors and advance their debounce (control input stage). */
+/* Read the sensors and advance their debounce (control input stage). */
 void level_sample(int64_t now_ms);
 
 bool level_low_wet(void);  /* debounced */
 bool level_high_wet(void);
+bool level_float_wet(void); /* overflow float, debounced; open input = wet */
 bool level_low_raw(void);  /* as read by the last level_sample() */
 bool level_high_raw(void);
 

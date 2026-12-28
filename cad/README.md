@@ -24,6 +24,7 @@ named `ref_*` are reference parts and are not printed.
 | `cadlib.py` | primitives, export, interference checks, matplotlib preview renderer |
 | `pump.py` | pump head: base, track inserts, rotor, sleeves, lid, the motor skirt and the TPU feet |
 | `reservoir.py` | reservoir: body (conical floor and sump, sensor bosses), lid |
+| `overflow.py` | optional overflow float on the reservoir lid, and its cover plate (built by `reservoir.py`) |
 | `electronics.py` | electronics housing (box + lid) bolted to the pump's back wall and the skirt; perfboard stand-in |
 | `schematic.py` | schematic drawn from the board netlist and checked against it (same parts, same nets) → `docs/electronics/schematic.png` + `.pdf` (host Python) |
 | `stripboard.py` | board layout for the breadboard-style board (data + connectivity/DRC check) → both-side drawings and build tables in `docs/electronics/` (host Python; also feeds `params.PCB_PARTS`) |
@@ -139,13 +140,40 @@ places:
 |------|-----|---------------------|
 | `reservoir_body` | 1 | floor down. **Watertight walls: use ≥ 5 perimeters (the 2 mm wall is fully perimeters), 100 % infill on the floor**, and test-fill it with water before use |
 | `reservoir_lid` | 1 | flat side on the bed, collars up. No supports needed |
+| `overflow_blank` | 1 | flat. Covers the float's hole; not needed if the float is fitted |
+
+Only for the optional overflow float (the STLs are already in print position,
+no supports):
+
+| Part | Qty | Orientation / notes |
+|------|-----|---------------------|
+| `overflow_guide` | 1 | flange down |
+| `overflow_cap` | 1 | roof down |
+| `overflow_stem` | 1 | on its flat back, magnet pocket up |
+| `overflow_clip` | 2 | flat |
 
 ### Hardware
 
 | Item | Qty | Use |
 |------|-----|-----|
 | M3 × 8 + M3 heat-set insert | 4 + 4 | lid → corner columns |
+| M3 × 8 + M3 heat-set insert | 2 + 2 | overflow cover plate → lid pad (**M3 × 10** with the float) |
+| Float only: styrofoam 25 × 25 × 8, magnet 5 × 3, A3144 Hall switch | 1 each | design.md §4.9 |
 | M3 × 6 + M3 heat-set insert | 4 + 4 | sensor ears → wall (inserts pressed in from outside into blind bosses; the wall is not pierced) |
+
+### Optional overflow float
+
+![overflow float](out/overflow_section.png)
+
+1. Find the magnet face that switches the Hall sensor, then epoxy the magnet
+   into the stem with that face outwards.
+2. Drop the stem through the guide, and the guide into the lid.
+3. From below: slide in the upper clip, push the foam on, slide in the lower clip.
+   No solvent glue on styrofoam.
+4. Put the Hall switch in the cap's outer pocket, marked face towards the
+   magnet, leads down, and seal it. Screw cap and guide down with 2 × M3 × 10.
+5. Check that the stem falls back freely, and that the output opens when you
+   push the foam up.
 
 ### Notes
 

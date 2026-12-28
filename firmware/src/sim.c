@@ -23,6 +23,7 @@ LOG_MODULE_REGISTER(sim, LOG_LEVEL_INF);
 #define V_L_TRIP_UL ((int64_t)CONFIG_PUMP_SIM_V_BELOW_L_ML * 1000)
 #define V_H_TRIP_UL (V_L_TRIP_UL + ((int64_t)CONFIG_PUMP_SIM_V_LH_ML * 1000))
 #define V_LID_UL    (V_H_TRIP_UL + ((int64_t)CONFIG_PUMP_SIM_V_ABOVE_H_ML * 1000))
+#define V_FLOAT_UL  (V_LID_UL - ((int64_t)CONFIG_PUMP_SIM_V_ABOVE_FLOAT_ML * 1000))
 #define V_AIR_UL    ((int64_t)CONFIG_PUMP_SIM_V_AIR_ML * 1000)
 #define HYST_UL     ((int64_t)CONFIG_PUMP_SIM_SENSOR_HYST_ML * 1000)
 
@@ -38,7 +39,8 @@ static int64_t step_rem_ns;         /* time not yet turned into a whole step */
 static int64_t in_rem;              /* inflow remainder (mL/h x ms, /3600) */
 static int64_t out_rem;             /* outflow remainder */
 static int64_t last_ms = -1;
-static bool l_raw, h_raw;
+static bool l_raw, h_raw, f_raw;
+static int32_t stuck[3];             /* L, H, float: 0 works, 1 stuck dry, 2 stuck wet */
 static bool overflowed, air;
 
 /* Advance the model to now. Caller holds the lock. */
@@ -107,6 +109,18 @@ static void advance(void)
 	} else {
 		/* no change */
 	}
+	if (!f_raw && (volume_ul > V_FLOAT_UL + HYST_UL)) {
+		f_raw = true;
+	} else if (f_raw && (volume_ul < V_FLOAT_UL - HYST_UL)) {
+		f_raw = false;
+	} else {
+		/* no change */
+	}
+}
+
+static bool reading(bool works, int32_t how)
+{
+	return (how == 0) ? works : (how == 2);
 }
 
 int motor_hw_init(void)
@@ -139,18 +153,20 @@ int level_hw_init(void)
 	K_SPINLOCK(&lock) {
 		l_raw = volume_ul > V_L_TRIP_UL;
 		h_raw = volume_ul > V_H_TRIP_UL;
+		f_raw = volume_ul > V_FLOAT_UL;
 	}
 	LOG_INF("SIM: reservoir %lld mL, inflow %d mL/h, pump efficiency %d %%",
 		volume_ul / 1000, inflow_mlh, CONFIG_PUMP_SIM_EFFICIENCY_PCT);
 	return 0;
 }
 
-void level_hw_read(bool *low_wet, bool *high_wet)
+void level_hw_read(bool *low_wet, bool *high_wet, bool *float_wet)
 {
 	K_SPINLOCK(&lock) {
 		advance();
-		*low_wet = l_raw;
-		*high_wet = h_raw;
+		*low_wet = reading(l_raw, stuck[0]);
+		*high_wet = reading(h_raw, stuck[1]);
+		*float_wet = reading(f_raw, stuck[2]);
 	}
 }
 
@@ -178,6 +194,15 @@ void sim_set_volume(int32_t ml)
 	}
 }
 
+void sim_set_stuck(int32_t low, int32_t high, int32_t flt)
+{
+	K_SPINLOCK(&lock) {
+		stuck[0] = low;
+		stuck[1] = high;
+		stuck[2] = flt;
+	}
+}
+
 void sim_get_status(struct sim_status *st)
 {
 	K_SPINLOCK(&lock) {
@@ -197,6 +222,7 @@ void sim_get_status(struct sim_status *st)
 			.dead = dead,
 			.overflowed = overflowed,
 			.air = air,
+			.stuck = {stuck[0], stuck[1], stuck[2]},
 		};
 	}
 }

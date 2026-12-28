@@ -70,6 +70,9 @@ struct requests {
 	uint32_t test_alarm_s;      /* > 0: beep for this long */
 	bool hose_reset;            /* the hose was replaced */
 	bool save;                  /* store q̂ and the counters now */
+	bool sensor_check;          /* check the H sensor again */
+	bool ac_set;                /* news about the AC ... */
+	enum ctl_ac ac;             /* ... which is in this state */
 };
 
 static struct k_spinlock req_lock;
@@ -84,6 +87,8 @@ struct cycle_in {
 	bool high_raw;              /* H sensor as read */
 	bool low_is_wet;            /* L sensor, debounced */
 	bool high_is_wet;           /* H sensor, debounced */
+	bool float_is_wet;          /* overflow float, debounced; false when not fitted */
+	enum ctl_ac ac;             /* AC state, UNKNOWN when expired */
 	int64_t pumped_ul;          /* volume moved since boot */
 	int64_t usteps;             /* motor microsteps since boot */
 	bool night_active;          /* night cap window (schedule or "quiet") */
@@ -135,6 +140,9 @@ static int64_t button_down_since_ms = -1; /* -1 = released */
 
 static int64_t total_at_boot_ul;          /* lifetime volume stored at boot */
 static int64_t hose_offset_usteps;        /* hose microsteps = offset + since boot */
+static enum ctl_ac ac_state;              /* last AC state told by HA */
+static int64_t ac_told_ms;                /* when, cycle clock */
+
 static uint32_t n_boosts;                 /* since boot */
 static uint32_t n_emergencies;            /* since boot */
 
@@ -145,7 +153,7 @@ static int64_t last_totals_save_ms;       /* cycle clock */
 /* Last values published as events: only edges are posted. */
 struct published {
 	bool valid;
-	bool low, high, problem, sensor_fault, hose_worn, manual, night;
+	bool low, high, problem, sensor_fault, hose_worn, manual, night, overflow, ac_dry;
 	enum ctl_state state;
 };
 static struct published last_pub;
@@ -200,6 +208,8 @@ static void read_inputs(struct cycle_in *in)
 	in->low_is_wet = level_low_wet();
 	in->high_is_wet = level_high_wet();
 
+	in->float_is_wet = (g_par.float_fitted != 0) && level_float_wet();
+
 	/* Motor: microsteps made -> pumped volume. */
 	pump_read();
 	in->pumped_ul = pump_pumped_ul();
@@ -219,6 +229,17 @@ static void read_inputs(struct cycle_in *in)
 		in->req = pending;
 		pending = (struct requests){0};
 	}
+
+	/* The AC hint: forgotten when HA stops repeating it. */
+	if (in->req.ac_set) {
+		ac_state = in->req.ac;
+		ac_told_ms = in->now_ms;
+	} else if (in->now_ms - ac_told_ms >= (int64_t)CONFIG_PUMP_AC_HINT_EXPIRE_S * MSEC_PER_SEC) {
+		ac_state = CTL_AC_UNKNOWN;
+	} else {
+		/* still fresh */
+	}
+	in->ac = ac_state;
 }
 
 /* =========================================================================
@@ -235,6 +256,9 @@ static void take_requests(const struct cycle_in *in)
 			(mode == MODE_CALIB_RUN) || (mode == MODE_CALIB_STOP)
 				? " (calibration aborted)" : "");
 		mode = MODE_AUTO;
+	}
+	if (r->sensor_check) {
+		ctl_sensor_check(&ctl);
 	}
 	if (r->manual_set) {
 		manual_q_mlh = r->manual_q_mlh;
@@ -256,15 +280,16 @@ static void take_requests(const struct cycle_in *in)
 
 /*
  * Who drives the pump this cycle. The level controller always runs (it keeps
- * watching the sensors); an emergency overrides manual runs and calibration.
+ * watching the sensors); an emergency, the overflow float or a level that may
+ * be near the lid overrides manual runs and calibration.
  */
 static void select_mode(const struct cycle_in *in, struct cycle_out *out)
 {
 	const int64_t calib_usteps = in->usteps - calib_start_usteps;
 	const int64_t calib_goal_usteps = (int64_t)calib_target_revs * PUMP_USTEPS_PER_REV;
 
-	if ((mode != MODE_AUTO) && (ctl.state == CTL_EMERGENCY)) {
-		LOG_WRN("emergency: manual run / calibration cancelled");
+	if ((mode != MODE_AUTO) && out->ctl.must_pump) {
+		LOG_WRN("high water: manual run / calibration cancelled");
 		mode = MODE_AUTO;
 	}
 	switch (mode) {
@@ -331,7 +356,7 @@ static void compute_alarm(const struct cycle_in *in, struct cycle_out *out)
 {
 	bool chirp = false;
 
-	out->alarm = ctl.problem || ctl.sensor_fault;
+	out->alarm = ctl.problem || ctl.sensor_fault || ctl.overflow;
 	if (!out->alarm) {
 		mute_until_ms = 0;
 	}
@@ -382,6 +407,8 @@ static void compute(const struct cycle_in *in, struct cycle_out *out)
 		.high_is_wet = in->high_is_wet,
 		.pumped_ul = in->pumped_ul,
 		.night_active = in->night_active,
+		.float_is_wet = in->float_is_wet,
+		.ac = in->ac,
 	};
 
 	ctl_step(&ctl, &ci, &out->ctl);
@@ -439,8 +466,10 @@ static void log_ctl_events(uint32_t ev, const struct cycle_out *out)
 		LOG_WRN("EMERGENCY: full speed until the low sensor is dry");
 	}
 	if ((ev & CTL_EV_PROBLEM_ON) != 0u) {
-		LOG_ERR("PROBLEM: %s", ctl.sensor_fault ? "sensor fault (L dry, H wet)"
-							: "pump cannot clear the high level");
+		LOG_ERR("PROBLEM: %s, sensor fault: %s",
+			ctl.overflow ? "overflow float up"
+				     : (ctl.problem ? "pump cannot clear the high level" : "none"),
+			ctl_fault_name(ctl.fault));
 	}
 	if ((ev & CTL_EV_PROBLEM_OFF) != 0u) {
 		LOG_INF("problem cleared");
@@ -472,6 +501,8 @@ static void publish_events(const struct cycle_in *in, const struct cycle_out *ou
 	post_event(APP_EV_HOSE_WORN, out->hose_worn != last_pub.hose_worn, out->hose_worn);
 	post_event(APP_EV_MANUAL, manual != last_pub.manual, manual);
 	post_event(APP_EV_NIGHT, in->night_active != last_pub.night, in->night_active);
+	post_event(APP_EV_OVERFLOW, ctl.overflow != last_pub.overflow, ctl.overflow);
+	post_event(APP_EV_AC_DRY, ctl.ac_dry != last_pub.ac_dry, ctl.ac_dry);
 
 	last_pub = (struct published){
 		.valid = true,
@@ -482,6 +513,8 @@ static void publish_events(const struct cycle_in *in, const struct cycle_out *ou
 		.hose_worn = out->hose_worn,
 		.manual = manual,
 		.night = in->night_active,
+		.overflow = ctl.overflow,
+		.ac_dry = ctl.ac_dry,
 		.state = ctl.state,
 	};
 }
@@ -505,6 +538,11 @@ static void publish_status(const struct cycle_in *in, const struct cycle_out *ou
 		.hose_usteps = hose_offset_usteps + in->usteps,
 		.problem = ctl.problem,
 		.sensor_fault = ctl.sensor_fault,
+		.fault = ctl.fault,
+		.overflow = ctl.overflow,
+		.float_wet = in->float_is_wet,
+		.ac_dry = ctl.ac_dry,
+		.ac = in->ac,
 		.hose_worn = out->hose_worn,
 		.manual = manual,
 		.manual_q_mlh = manual ? out->flow_target_mlh : 0,
@@ -729,6 +767,21 @@ int app_calibrate_collected(int32_t collected_ul, int32_t *v_rev_ul_out)
 		}
 	}
 	return rc;
+}
+
+void app_ac_state(enum ctl_ac ac)
+{
+	K_SPINLOCK(&req_lock) {
+		pending.ac_set = true;
+		pending.ac = ac;
+	}
+}
+
+void app_sensor_check(void)
+{
+	K_SPINLOCK(&req_lock) {
+		pending.sensor_check = true;
+	}
 }
 
 void app_test_alarm(uint32_t seconds)

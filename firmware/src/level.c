@@ -18,6 +18,7 @@ struct debounced {
 
 static struct debounced low;  /* L sensor */
 static struct debounced high; /* H sensor */
+static struct debounced flt;  /* overflow float (optional) */
 
 static void debounce(struct debounced *s, bool raw, int64_t now_ms)
 {
@@ -44,10 +45,12 @@ void level_sample(int64_t now_ms)
 {
 	bool l = false;
 	bool h = false;
+	bool f = false;
 
-	level_hw_read(&l, &h);
+	level_hw_read(&l, &h, &f);
 	debounce(&low, l, now_ms);
 	debounce(&high, h, now_ms);
+	debounce(&flt, f, now_ms);
 }
 
 bool level_low_wet(void)
@@ -58,6 +61,11 @@ bool level_low_wet(void)
 bool level_high_wet(void)
 {
 	return high.stable;
+}
+
+bool level_float_wet(void)
+{
+	return flt.stable;
 }
 
 bool level_low_raw(void)

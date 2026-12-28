@@ -54,6 +54,15 @@ static struct param_desc descs[] = {
 	C_INT(q_dry_mlh, "Dry-out flow", "mL/h", 100, 10000, 50),
 	C_INT(t_dry_delay_s, "Dry-out delay", "s", 60, 86400, 60),
 	C_INT(t_sensor_fault_s, "Sensor fault delay", "s", 5, 3600, 1),
+	C_INT(q_in_max_mlh, "Guard: largest inflow", "mL/h", 0, 10000, 50),
+	C_FIX(k_guard, "Guard: weakest pump", 300, 1000),
+	C_INT(v_above_h_ml, "Volume H to lid", "mL", 30, 500, 1),
+	C_INT(v_fill_max_ml, "Guard: end of fill", "mL", 5, 200, 1),
+	C_INT(t_h_check_s, "High sensor check interval", "s", 0, 604800, 3600),
+	C_INT(q_blind_mlh, "Blind flow", "mL/h", 0, 10000, 50),
+	C_INT(t_ac_dry_s, "No-water warning delay", "s", 60, 86400, 60),
+	C_INT(t_dry_ac_off_s, "Dry-out delay, AC off", "s", 60, 86400, 60),
+	P_BOOL(float_fitted, "Overflow float fitted"),
 	/* Stored in uL, shown in mL: "v_rev_ml 1.7" stores 1700. */
 	{ "v_rev_ml", "Volume per revolution", "mL", &g_par.v_rev_ul, PARAM_INT, 3, 100,
 	  20000, 10 },
@@ -81,6 +90,7 @@ static void defaults(void)
 	g_par.night_start_ch = CONFIG_PUMP_DEF_NIGHT_START_CH;
 	g_par.night_end_ch = CONFIG_PUMP_DEF_NIGHT_END_CH;
 	g_par.tz_ch = CONFIG_PUMP_DEF_TZ_CH;
+	g_par.float_fitted = IS_ENABLED(CONFIG_PUMP_DEF_FLOAT_FITTED) ? 1 : 0;
 	g_par.tele_period_s = CONFIG_PUMP_DEF_TELE_PERIOD_S;
 
 	g_state.q_hat_mlh = CONFIG_PUMP_DEF_Q_HAT_MLH;

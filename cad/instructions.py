@@ -182,8 +182,13 @@ def main():
     res_lid_screws = [L.screw((x, y, R.TOP), (0, 0, -1), 3, 8) for x, y in R.corner_xy()]
     px, py = P.PICKUP_XY
     res_hose = R.make_hose()
+    import overflow as O
+    ovf = O.make_parts()
+    ovf_ins = [L.heat_insert((x, y, O.Z_PAD), (0, 0, -1), P.INSERT_M3_D, 5.7) for x, y in O.screw_xy()]
+    blank_screws = [L.screw((x, y, O.Z_REST), (0, 0, -1), 3, 8) for x, y in O.screw_xy()]
     res_done = [(rb, RES), (rlid, RES), (res_hose, HOSE)] + \
-               [(s, BRASS) for s in res_ins_top] + [(s, STEEL) for s in res_lid_screws]
+               [(s, BRASS) for s in res_ins_top] + [(s, STEEL) for s in res_lid_screws + blank_screws] + \
+               [(ovf["overflow_blank"], BLUE)] + [(s, BRASS) for s in ovf_ins]
     for n in ("L", "H"):
         res_done += [(sens[n], BLACK)] + [(s, BRASS) for s in sens_ins[n]] + \
                     [(s, STEEL) for s in sens_screws[n]]
@@ -227,6 +232,12 @@ def main():
         "sensor": ("Level sensor", [(R.sensor_dummy_local(0, 0), BLACK)]),
         "m3x6": ("M3 × 6 screw", [(L.screw((0, 0, 0), (0, 0, -1), 3, 6), STEEL)]),
         "res_lid": ("Reservoir lid (printed)", [(rlid, RES)]),
+        "ovf_blank": ("Overflow cover plate (printed)", [(ovf["overflow_blank"], BLUE)]),
+        "ovf_guide": ("Float guide (printed, option)", [(O.print_pose("overflow_guide", ovf["overflow_guide"]), BLUE)]),
+        "ovf_stem": ("Float stem (printed, option)", [(ovf["overflow_stem"], ORANGE)]),
+        "ovf_cap": ("Float cap (printed, option)", [(ovf["overflow_cap"], BLUE)]),
+        "ovf_clip": ("Float clip (printed, option)", [(ovf["overflow_clip"], ORANGE)]),
+        "ovf_foam": ("Styrofoam 25 × 25 × 8 (option)", [(ovf["ref_overflow_foam"], WHITE)]),
         "board": ("Soldered perfboard", board_items),
         "ebox": ("Electronics box (printed)", [(ebox, BLUE)]),
         "elid": ("Box lid (printed)", [(elid, BLUE)]),
@@ -330,12 +341,27 @@ def main():
     for n in ("L", "H"):
         r_asm += [(sens[n], BLACK)] + [(s, STEEL) for s in sens_screws[n]]
     step(res_s, "Lid and pickup hose", r_asm,
-         [((0, 0, 28), [(rlid, RES)]), ((0, 0, 50), [(s, STEEL) for s in res_lid_screws]),
+         [((0, 0, 28), [(rlid, RES)]), ((0, 0, 50), [(s, STEEL) for s in res_lid_screws + blank_screws]),
+          ((0, 0, 38), [(ovf["overflow_blank"], BLUE)]), ((0, 0, 28), [(s, BRASS) for s in ovf_ins]),
           ((0, 0, 75), [(res_hose, HOSE)])],
-         [("res_lid", 1), ("m3x8", 4), ("hose", 1)],
+         [("res_lid", 1), ("ovf_blank", 1), ("insert_m3", 2), ("m3x8", 6), ("hose", 1)],
          "Cut the end of the pump's inlet hose at 45°. Feed it down through the small collar until "
          "it stands in the little sump on the floor (no strainer: it would clog). "
-         "The AC drain hose just drops into the big collar.")
+         "The AC drain hose just drops into the big collar. "
+         "2 inserts and the cover plate go on the pad (or the overflow float, next step).")
+
+    r_asm = [(rlid, RES)] + [(s, BRASS) for s in ovf_ins]
+    step(res_s, "Option: overflow float", r_asm,
+         [((0, 0, 22), [(ovf["overflow_guide"], BLUE)]),
+          ((0, 0, 50), [(ovf["overflow_stem"], ORANGE), (ovf["ref_overflow_magnet"], STEEL)], "group"),
+          ((0, 0, 78), [(ovf["overflow_cap"], BLUE), (ovf["ref_overflow_hall"], BLACK)], "group"),
+          ((0, 0, 100), [(ovf["ref_overflow_screws"], STEEL)]),
+          ((0, 0, -14), [(ovf["ref_overflow_foam"], WHITE)]),
+          ((0, 0, -30), [(ovf["overflow_clips"], ORANGE)], "group")],
+         [("ovf_guide", 1), ("ovf_stem", 1), ("ovf_cap", 1), ("ovf_clip", 2), ("ovf_foam", 1), ("m3x10", 2)],
+         "Instead of the cover plate, before the lid goes on. Epoxy the 5 x 3 magnet into the stem. Clip, foam, "
+         "clip: one above and one below the foam. No solvent glue: it melts styrofoam. The magnet's pocket faces "
+         "the Hall switch. Test: push the foam up, the output must go open.")
 
     el_s = "Electronics"
     step(el_s, "Solder the board", [], [((0, 0, 0), board_items)], [("board", 1)],

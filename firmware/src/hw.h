@@ -20,7 +20,8 @@ int64_t motor_hw_position(void);
 
 int level_hw_init(void);
 
-/* Raw (undebounced) sensor states, true = wet. */
-void level_hw_read(bool *low_wet, bool *high_wet);
+/* Raw (undebounced) sensor states, true = wet. The float reads wet when it is
+ * not fitted (open input): params.h float_fitted says if it counts. */
+void level_hw_read(bool *low_wet, bool *high_wet, bool *float_wet);
 
 #endif /* PUMP_HW_H_ */

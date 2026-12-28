@@ -1,6 +1,6 @@
 # Quiet Condensate Peristaltic Pump — Design Document
 
-Status: **draft v0.20** (2026-12-20) — requirements, concept, CAD v1 (`cad/`), electronics ([electronics.md](electronics.md)) and assembly instructions ([assembly/](assembly/README.md)).
+Status: **draft v0.21** (2026-12-22) — requirements, concept, CAD v1 (`cad/`), electronics ([electronics.md](electronics.md)) and assembly instructions ([assembly/](assembly/README.md)).
 This file is the single source of truth for the project and will evolve until
 the working prototype. Values marked **[TBC]** are assumptions waiting for a
 measurement or confirmation; see [Open questions](#11-open-questions).
@@ -247,9 +247,8 @@ low), the step rates halve. The chip interpolates to 256 µsteps either way.
 - **The floor drains to the pickup**: a 2° cone rises from a Ø11 × 1.5 mm sump under the hose end, so the dry-out (§6.3) can empty the box. It costs no overflow height: the cone only fills the zone below L (77 → 60 mL), and H and the rim are unchanged (section 4.7).
 - **Overflow margin is critical.** There is no hardware AC cut-off for now, only
   an HA notification plus a future HA automation, and an overflow would spill
-  *inside the wall*. Keep as much volume as possible **above H**. Consider a
-  3rd sensor or a cheap float switch as an independent "overflow imminent"
-  input (spare GPIO3) → Q12.
+  *inside the wall*. Keep as much volume as possible **above H**. The lid has
+  a place for an optional, independent overflow float (§4.9, Q12).
 
 ### 4.4 Level sensor geometry (from `sensor_dimensions.png`)
 
@@ -417,6 +416,37 @@ the Masterflow does today.
 - **Mounting ears** on the base were removed. With the brick sitting loose,
   nothing is screwed into the recess.
 
+### 4.9 Optional overflow float (2026-12-22, `cad/overflow.py`)
+
+An independent third level input. The lid always has a raised pad with a
+Ø10 hole and 2 M3 inserts. **Without the float, `overflow_blank` covers it**;
+the float can be added later without reprinting the lid.
+
+- **Float**: a styrofoam block, 25 × 25 × 8 mm, cut by hand (it cannot
+  flood), held between two printed clips on a 4 mm square stem. No solvent
+  glue: it melts styrofoam.
+- **Guide**: the stem slides in a 5 mm square hole, 9 mm long. Square, so the
+  magnet cannot turn away from the switch.
+- **Sensor**: a 5 × 3 mm neodymium magnet in the stem's head and a **Hall
+  switch** (A3144 type, open collector) in a pocket outside the cap, away from
+  the water. At rest the magnet faces it and the output is low. High water
+  lifts the magnet away and the output opens.
+- **Fail-safe**: a cut wire, a lost magnet or a missing supply reads as
+  high water. **Not detected**: a jammed float or a switch stuck on. Test it by
+  hand now and then (push the foam up).
+- **Why not a reed switch**: it closes at only 1–3 mT, so this magnet would hold
+  it out to roughly 12–18 mm; the float has 6.5 mm of travel.
+- **Computed, not measured** (dipole model, A3144 limits from memory
+  **[TBC datasheet]**): 85 mT at rest against the 35 mT needed; releases after
+  2.1–3.8 mm of rise. The float weighs 2 g and has 2.5× the lift it needs. It
+  starts to lift 1.2 mm above H and trips **3.3–5.0 mm above H**, which
+  leaves **52–61 mL, 2.1–2.5 min at 1.5 L/h**.
+- **Magnet polarity matters**: an A3144 answers to one pole only. Find the side
+  that switches it before the epoxy.
+- **Height**: the cap is about 19 mm above the lid.
+- **Wiring (not on the board yet)**: 5 V, GND, and the output to GPIO3 with a
+  10 k pull-up to 3.3 V (never to 5 V).
+
 ## 5. Electronics
 
 > **Build details:** the perfboard layout, connections, BOM, housing and bring-up are
@@ -492,7 +522,7 @@ layout (2026-12-01) and kept unchanged for the breadboard-style board
 | 10 | TMC2209 UART RX ← PDN_UART (used from phase 2) |
 | 20 | Unwired. Only satisfies the step/dir driver's mandatory `dir-gpios` |
 | 21 | TMC2209 EN (active low, 10 k pull-up) |
-| 3 | Spare: 3rd "overflow" sensor (Q12) |
+| 3 | Optional overflow float (§4.9, Q12), internal pull-up, open = high water. Ignored unless `float_fitted` is on; not on the board yet |
 
 - **TMC DIR is strapped to GND**: the pump only turns one way. Reverse it
   by swapping one coil's wires, or in phase 2 with `GCONF.shaft` over UART.
@@ -564,6 +594,27 @@ DRAIN  : q_p = k_hi · q̂_in   (k_hi ≈ 1.25)  level falls  H→L in t_down
 | Sensor fault | L dry + H wet for `t_sensor_fault_s` (30 s) | alarm. **Latched** until L is seen wet again (a stuck-dry L would otherwise clear it every time H dries). Meanwhile only H is trusted: `q_safe_mlh` (3 L/h) while H is wet, else q̂ |
 | Driver fault | TMC2209 UART reports overtemperature, short or open load | alarm |
 | Lost Wi-Fi / MQTT | — | the control loop is **fully local** and never depends on the network; it reconnects in the background |
+
+**Stuck sensors (2026-12-22).** The user's requirement: either sensor may stick
+in either state and it must stay safe. Implemented as a **guard** that bounds
+the highest possible level without using H (firmware/README.md "A stuck
+sensor"). FILL now ends 15 mL (worst case) above L, so the level stays in a narrow
+band and H is seldom reached; q̂ is measured on whole L cycles. Simulated with 9
+loads × 8 onsets per fault, including a jump to 2 L/h together with the fault:
+
+| Stuck | Highest level (lid = 206 mL) | Noticed within |
+|-------|------|------|
+| H dry | 167 mL | next H check: 24 h, and only above ~1.4 L/h |
+| H wet | 167 mL | 3 min |
+| L dry | 152 mL | 20 min |
+| L wet | 149 mL | 17 min |
+| both dry, float fitted | 158 mL | 26 min |
+
+- Both dry **without** the float still overflows. The AC hint only warns.
+- A dead pump still overflows: at 1.5 L/h the alarm comes ~20 s before.
+- The bound holds up to 2 L/h (`q_in_max_mlh`) and a pump that moves at least 80 %
+  of what `v_rev` says: **calibrate**.
+- Steady 1 L/h: ~300 short cycles a day instead of ~40, at 0.75–1.5 × q̂.
 
 **Why the timeouts are short (firmware v1, 2026-11-27).** The reservoir has
 only **81 mL above H** (§4.7): with a dead pump that is ~194 s at 1.5 L/h and
@@ -970,7 +1021,7 @@ the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
 | Q2 | **Sensor**: ~~output variant~~ **answered 2026-12-18: output high = dry, low = wet (push-pull or PNP-NC), works at 5 V; no pull-up needed**. Still open: supply range, model number on the label, wire colours (red / yellow / black) against the drawing, caliper check of the drawing | Wall thickness |
 | Q10 | **Wall recess** (deferred, the wall is not being opened now): W × H × D, where the AC drain hose enters, where the drain outlet is, how it is accessed for maintenance, and whether a **taller reservoir** fits | Final envelope, overflow margin, pump head placement |
 | Q11 | **TMC2209 module** (16-pin StepStick with micropot, known). Still needed: the pin labels printed on it (is it `PDN`/`UART` or `RX`/`TX`?), any extra pins on top (DIAG/INDEX), the brand/version printed on it, and the sense resistor marking (R100/R110) | VREF formula, phase 2 UART wiring, DIAG availability |
-| Q12 | Add a 3rd sensor or a float switch as an independent overflow input? | No hardware AC cut-off exists, so an overflow spills inside the wall |
+| Q12 | Fit the overflow float? **The reservoir lid is ready for it (§4.9)**; not decided. The firmware supports it, off by default (`float_fitted`) | Only the float covers both sensors stuck dry (§6.3) |
 | Q14 | AC drain hose: ID/OD where it enters the reservoir lid | Inlet fitting |
 | — | Masterflow 20: caliper-confirm the values in section 4.6 | Reference envelope |
 
@@ -999,6 +1050,8 @@ the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
 | 2026-12-18 | 0.17 | **Buck module corrected**: 21 × 16.7 mm, top view IN on the left and OUT on the right (+ on top), IN+ level with OUT+, IN+ to OUT+ 7 steps, IN+ to IN− 5 steps, OUT+ to OUT− 6 steps (was modelled as 8 × 7 holes with OUT left). Turned 90° anticlockwise: + pins on column I (IN+ I10, OUT+ I17), IN− on GND line M, OUT− on GND line N; OUT+ bridged to line G at G17–H17. VM wire now L10→Y9, GND wire F5→N5 |
 | 2026-12-18 | 0.18 | **Firmware first run on a bare C3 SuperMini** (USB only): MCUboot boots and chain-loads the signed app; settings, portal, Wi-Fi, NTP, MQTT and HA discovery (61 entities) work against the house broker. Two C3-only fixes in the board config: Wi-Fi TX power 20 → 10 dBm (the SuperMini's portal AP was invisible at 20) and a larger socket budget (`ZVFS_POLL_MAX` 4 → 8, contexts 6 → 12), without which the portal's DHCP server and telnet never started. Open bug: `Restart 1` crashes during the NVS write in `save_now()`, and the watchdog recovers it (firmware/README.md, "Known bug") |
 | 2026-12-18 | 0.19 | **Sensor output decided (Q2, partly)**: bench test on the bare C3 (sensor at 5 V, 10 k series, 20 k to GND, no pull-up, taped to a cup) reads high when dry and low when wet, cleanly both ways. Push-pull or PNP-NC, not NPN. The NPN pull-ups RPL and RPH (2.2 k) are removed from the board and the BOM; §5.3 and electronics.md §6 updated. Firmware unchanged (`GPIO_ACTIVE_LOW` is right) |
+| 2026-12-22 | 0.21 | **Place for an optional overflow float** on the reservoir lid (§4.9, `cad/overflow.py`): pad, hole and 2 inserts, closed by a cover plate. Float = styrofoam block, magnet and Hall switch. Board not touched |
+| 2026-12-22 | 0.21 | **Firmware: safe with any one sensor stuck** (§6.3): worst-case level guard, inflow measured on L cycles, H check, fault diagnosis, optional float input, `AcState` hint from HA. 18 ztests. Before it, H stuck dry overflowed without an alarm |
 | 2026-12-20 | 0.20 | **Motor: NEMA 17 42HS40-1204** (the old one was unipolar). 1.2 A, 0.45 N·m, Ø5 × 24 shaft; start at 0.8 A RMS (VREF 1.13 V). CAD switched to the `nema17` rotor: the D-bore covers only the flat's length (15 mm, TBC), 1 M3 × 12 grub; new checks that the shaft clears the upper disc and the axles. Datasheet in `motor/` |
 | 2026-12-20 | 0.20 | **The brick** (§4.8): an open-bottom skirt under the pump base hides the motor (4 × M3 × 10 into the base, vent slots), the electronics box grows down to the same floor and gets 2 more screws into the skirt, the motor cable goes inside through aligned back-wall slots, PSU and sensor cables come in through the floor with zip-tie posts, 4 TPU feet. Mounting ears and the motor damper dropped: the brick sits loose like the Masterflow |
 | 2026-12-20 | 0.20 | **No strainer; a daytime dry-out instead.** Conical floor (2°) to a Ø11 × 1.5 sump under the 45°-cut hose end: below L 77 → 60 mL, L→H and H→lid unchanged. Firmware: new state `dry` (§6.3) with `v_dry_ml`, `q_dry_mlh`, `t_dry_delay_s`; `v_below_l_ml` 50 → 35 to keep the night IDLE clear of air. 3 new ztests (dries by day, waits for the day, AC back mid-dry); dead pump still alarms 20 s before the overflow at 1.5 L/h |

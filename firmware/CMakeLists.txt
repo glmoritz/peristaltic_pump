@@ -55,6 +55,7 @@ else()
     target_sources(app PRIVATE
         src/motor_stepper.c
         src/level_gpio.c
+        src/tmc2209.c   # driver registers over UART (diagnostics)
     )
 endif()
 

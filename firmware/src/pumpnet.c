@@ -130,7 +130,7 @@ static const struct ent ents[] = {
 	 "measurement", "mdi:progress-wrench", NULL},
 	{C_SENSOR, "state", "Controller state", "stat:STATE", NULL, NULL, "enum", NULL,
 	 "mdi:state-machine",
-	 "\"ops\":[\"idle\",\"fill\",\"drain\",\"emergency\",\"sensor_fault\",\"dry\"]"},
+	 "\"ops\":[\"idle\",\"fill\",\"drain\",\"emergency\",\"sensor_fault\",\"dry\",\"blind\"]"},
 	{C_SENSOR, "boosts", "Boosts", "tele:SENSOR", "boosts", NULL, NULL, "total_increasing",
 	 "mdi:arrow-up-bold", DIAG},
 	{C_SENSOR, "emergencies", "Emergencies", "tele:SENSOR", "emergencies", NULL, NULL,
@@ -151,6 +151,14 @@ static const struct ent ents[] = {
 	 NULL},
 	{C_BINARY, "sensor_fault", "Sensor fault", "stat:SFAULT", NULL, NULL, "problem", NULL,
 	 NULL, NULL},
+	{C_BINARY, "overflow", "Overflow float", "stat:OVERFLOW", NULL, NULL, "problem", NULL,
+	 NULL, NULL},
+	{C_BINARY, "ac_dry", "Cooling without water", "stat:ACDRY", NULL, NULL, "problem", NULL,
+	 NULL, NULL},
+	{C_SENSOR, "fault", "Sensor fault cause", "tele:SENSOR", "fault", NULL, NULL, NULL,
+	 "mdi:alert-circle-outline", DIAG},
+	{C_SENSOR, "ac", "AC state received", "tele:SENSOR", "ac", NULL, NULL, NULL,
+	 "mdi:air-conditioner", DIAG},
 	{C_BINARY, "hose_worn", "Hose worn", "stat:HOSE", NULL, NULL, "problem", NULL, NULL,
 	 NULL},
 	{C_BINARY, "manual", "Manual override", "stat:MANUAL", NULL, NULL, "running", NULL,
@@ -165,6 +173,8 @@ static const struct ent ents[] = {
 	/* Actions. `stat` holds the command topic, `key` the payload. */
 	{C_BUTTON, "hose_replaced", "Hose replaced", "cmnd:HoseReplaced", "1", NULL, NULL, NULL,
 	 "mdi:pipe", NULL},
+	{C_BUTTON, "sensor_check", "Check high sensor", "cmnd:SensorCheck", "1", NULL, NULL, NULL,
+	 "mdi:waves-arrow-up", DIAG},
 	{C_BUTTON, "purge", "Purge 1 min", "cmnd:Purge", "60", NULL, NULL, NULL,
 	 "mdi:water-pump", NULL},
 	{C_BUTTON, "calibrate", "Calibrate (20 rev)", "cmnd:Calibrate", "20", NULL, NULL, NULL,
@@ -379,6 +389,7 @@ static const char *const ev_leaf[APP_EV_COUNT] = {
 	[APP_EV_STATE] = "STATE",   [APP_EV_PROBLEM] = "PROBLEM",
 	[APP_EV_SENSOR_FAULT] = "SFAULT", [APP_EV_HOSE_WORN] = "HOSE",
 	[APP_EV_MANUAL] = "MANUAL", [APP_EV_NIGHT] = "NIGHT",
+	[APP_EV_OVERFLOW] = "OVERFLOW", [APP_EV_AC_DRY] = "ACDRY",
 };
 
 static int pub_event(const struct app_event *ev)
@@ -453,6 +464,8 @@ static int publish_all(void)
 		{APP_EV_HOSE_WORN, st.hose_worn},
 		{APP_EV_MANUAL, st.manual},
 		{APP_EV_NIGHT, st.night},
+		{APP_EV_OVERFLOW, st.overflow},
+		{APP_EV_AC_DRY, st.ac_dry},
 	};
 
 	for (size_t i = 0; i < ARRAY_SIZE(evs); i++) {
@@ -482,7 +495,9 @@ static bool sensor_changed(const struct app_status *a, const struct app_status *
 	       (a->q_hat_mlh != b->q_hat_mlh) || (a->n_measurements != b->n_measurements) ||
 	       (a->manual != b->manual) || (a->calibrating != b->calibrating) ||
 	       (a->state != b->state) || (a->muted != b->muted) || (a->low_raw != b->low_raw) ||
-	       (a->high_raw != b->high_raw) ||
+	       (a->high_raw != b->high_raw) || (a->fault != b->fault) || (a->ac != b->ac) ||
+	       (a->float_wet != b->float_wet) || (a->overflow != b->overflow) ||
+	       (a->ac_dry != b->ac_dry) ||
 	       /* the flow reached zero: show the stop, not the last step before it */
 	       ((a->flow_mlh == 0) != (b->flow_mlh == 0));
 }

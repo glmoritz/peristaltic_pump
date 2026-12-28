@@ -87,6 +87,11 @@ behind the AC indoor unit.
     (user: it clogs with algae), a **2° conical floor to a Ø11 × 1.5 sump**
     under the 45°-cut hose end (below L 60 mL), sensors at 13 / 24 mm, and
     **~3 min overflow margin**.
+  - **Optional overflow float** (2026-12-22, `cad/overflow.py`, design.md
+    §4.9): the lid has a pad + hole, closed by `overflow_blank`. Styrofoam
+    float, magnet, Hall switch (a reed cannot work with 6.5 mm of travel). The user
+    has not decided to fit it: board not wired; in the firmware it is
+    optional and off (`float_fitted`).
   - **Sensors are screwed on by their own ears** (2026-12-20, Q18): body
     13.8 × 22.1 × 7.1, ears on the sensing face, 1.4 thick, Ø3.5 at 21 mm.
     M3 × 6 into inserts pressed from outside into blind teardrop bosses.
@@ -118,7 +123,7 @@ behind the AC indoor unit.
   - **DRY state (2026-12-20)**: after IDLE lasts `t_dry_delay_s` (1 h)
     outside the night window, pump `v_dry_ml` (60) at `q_dry_mlh` (1500) so
     the reservoir dries (algae). Once per dry spell; L wet → FILL; night →
-    abort. `v_below_l_ml` default 50 → 35 (below L is now 60 mL). 9 ztests
+    abort. `v_below_l_ml` default 50 → 35 (below L is now 60 mL). 18 ztests
     pass, incl. 3 dry-out ones. HA state enum has `dry`.
   - Follows `workspace/docs/firmware-guidelines.md` (outer repo):
     - init-only `main.c`;
@@ -175,6 +180,12 @@ behind the AC indoor unit.
     - native_sim uses offloaded sockets, so `cmnd MqttHost pumpmqtt` just
       works. Check the result in HA's `.storage/core.entity_registry` and the
       `states` table of `home-assistant_v2.db`.
+- **Stuck sensors (2026-12-22, design.md §6.3, firmware/README.md)**: the user
+  requires either sensor to be safe stuck in either state. `control.c` has a
+  worst-case level guard (`v_max_ul`, `q_in_max_mlh`, `k_guard`) that never relies on
+  H. Keep it that way: every change must pass `test_stuck_*`. The H check obeys the
+  guard too. Optional float (`float_fitted`, GPIO3) and `AcState` hint are in. Not tested on
+  hardware or against a real HA yet.
 - Next steps:
   1. The user prints the skirt and feet, tests the pump head (torque test,
      choose the gap insert), does the sensor cup test (Q15), then prints

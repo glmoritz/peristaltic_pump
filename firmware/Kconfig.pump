@@ -40,6 +40,10 @@ config PUMP_SIM_V_ABOVE_H_ML
 	int "Volume between H and the lid (mL)"
 	default 81
 
+config PUMP_SIM_V_ABOVE_FLOAT_ML
+	int "Volume between the float trip and the lid (mL)"
+	default 52
+
 config PUMP_SIM_V_AIR_ML
 	int "Below this the pickup draws air (mL)"
 	default 5
@@ -89,6 +93,46 @@ config PUMP_FAST_RAMP_HOLD_S
 	help
 	  After EMERGENCY the speed must drop at once, or the level is
 	  drained below L.
+
+config PUMP_GUARD_RESERVE_ML
+	int "Guard: volume kept free below the lid (mL)"
+	default 25
+	help
+	  The highest possible level (largest inflow, weakest pump) is held
+	  this far below the lid. Covers sensor hysteresis, the debounce and
+	  the speed ramp.
+
+config PUMP_DRAIN_MAX_S
+	int "Guard: DRAIN this long with H dry -> full speed (s)"
+	default 900
+	help
+	  Full speed then proves whether L is stuck wet.
+
+config PUMP_EMPTY_MARGIN_ML
+	int "Extra volume pumped before a sensor is called stuck wet (mL)"
+	default 20
+
+config PUMP_H_CHECK_PERMILLE
+	int "H check: inflow collected, per-mille of v_lh_ml"
+	default 1300
+	range 1100 1800
+	help
+	  The pump stops until this much should have come in. More finds H
+	  more surely, but leaves less room if the inflow rises meanwhile.
+
+config PUMP_H_CHECK_TRIES
+	int "H checks failed in a row -> H stuck dry"
+	default 2
+
+config PUMP_H_CHECK_CYCLES
+	int "Steady inflow measurements needed before an H check"
+	default 3
+
+config PUMP_AC_HINT_EXPIRE_S
+	int "The AC state is forgotten after this long without news (s)"
+	default 600
+	help
+	  Home Assistant repeats AcState every minute or so.
 
 config PUMP_NIGHT_DRAIN_MIN_PERMILLE
 	int "Night cap floor while draining (per-mille of q_hat)"
@@ -304,7 +348,7 @@ config PUMP_MQTT_HEALTHY_SESSION_S
 
 config PUMP_MQTT_PAYLOAD_SIZE
 	int "Largest MQTT payload built (bytes)"
-	default 1024
+	default 1536
 
 config PUMP_MQTT_RX_PAYLOAD_SIZE
 	int "Largest MQTT payload accepted (bytes)"
@@ -482,6 +526,46 @@ config PUMP_DEF_T_DRY_DELAY_S
 config PUMP_DEF_T_SENSOR_FAULT_S
 	int "t_sensor_fault_s: L dry + H wet this long -> fault (s)"
 	default 30
+
+config PUMP_DEF_Q_IN_MAX_MLH
+	int "q_in_max_mlh: largest inflow assumed possible, 0 = guard off (mL/h)"
+	default 2000
+	help
+	  The guard keeps the water below the lid up to this inflow even if H
+	  is stuck dry. Lower is quieter, but protects less.
+
+config PUMP_DEF_K_GUARD_PERMILLE
+	int "k_guard: weakest pump assumed, real / believed volume (per-mille)"
+	default 800
+
+config PUMP_DEF_V_ABOVE_H_ML
+	int "v_above_h_ml: volume between H and the lid (mL)"
+	default 81
+
+config PUMP_DEF_V_FILL_MAX_ML
+	int "v_fill_max_ml: highest possible level above L that ends FILL (mL)"
+	default 15
+
+config PUMP_DEF_T_H_CHECK_S
+	int "t_h_check_s: H not seen wet this long -> check it, 0 = never (s)"
+	default 86400
+
+config PUMP_DEF_Q_BLIND_MLH
+	int "q_blind_mlh: flow when the AC cools but no water is seen, 0 = only warn (mL/h)"
+	default 1000
+
+config PUMP_DEF_T_AC_DRY_S
+	int "t_ac_dry_s: AC cooling with the sensors dry this long -> warning (s)"
+	default 1800
+
+config PUMP_DEF_T_DRY_AC_OFF_S
+	int "t_dry_ac_off_s: dry-out delay when the AC is known to be off (s)"
+	default 600
+
+config PUMP_DEF_FLOAT_FITTED
+	bool "float_fitted: the overflow float is installed"
+	help
+	  Off: the input is ignored (an open input reads as high water).
 
 config PUMP_DEF_V_REV_UL
 	int "v_rev_ml: volume per rotor revolution (uL; 1700 = 1.7 mL)"

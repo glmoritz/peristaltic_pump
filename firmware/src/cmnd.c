@@ -186,6 +186,10 @@ static int c_simple(const char *name, const char *pl, struct jw *w)
 		app_hose_replaced();
 	} else if (!strcasecmp(name, "Save")) {
 		app_save();
+	} else if (!strcasecmp(name, "SensorCheck")) {
+		app_sensor_check();
+	} else {
+		/* not in this group */
 	}
 	jw_str(w, name, "Done");
 	return 0;
@@ -201,6 +205,33 @@ static int c_test_alarm(const char *name, const char *pl, struct jw *w)
 	} else {
 		app_test_alarm((uint32_t)s);
 		jw_str(w, name, "Done");
+	}
+	return rc;
+}
+
+/* The AC mode from Home Assistant (a climate entity's state). A hint only. */
+static int c_ac_state(const char *name, const char *pl, struct jw *w)
+{
+	struct app_status st;
+	int rc = 0;
+
+	if (*pl != '\0') {
+		if (!strcasecmp(pl, "cool") || !strcasecmp(pl, "dry")) {
+			app_ac_state(CTL_AC_COOLING);
+		} else if (!strcasecmp(pl, "off") || !strcasecmp(pl, "heat") ||
+			   !strcasecmp(pl, "fan_only")) {
+			app_ac_state(CTL_AC_OFF);
+		} else if (!strcasecmp(pl, "auto") || !strcasecmp(pl, "heat_cool") ||
+			   !strcasecmp(pl, "unknown") || !strcasecmp(pl, "unavailable")) {
+			app_ac_state(CTL_AC_UNKNOWN);
+		} else {
+			rc = error(w, name, "cool, dry, off, heat, fan_only, auto, unknown");
+		}
+		k_msleep(2 * CONFIG_PUMP_CYCLE_MS); /* so the answer shows it */
+	}
+	if (rc == 0) {
+		app_get_status(&st);
+		jw_str(w, name, report_ac_name(st.ac));
 	}
 	return rc;
 }
@@ -316,7 +347,9 @@ static const struct cmd cmds[] = {
 	{"Calibrate", c_calibrate, "[rev]  turn rev revolutions into a cup"},
 	{"CalibrateMl", c_calibrate_ml, "<mL>  sets v_rev_ml from the last Calibrate"},
 	{"HoseReplaced", c_simple, "reset the hose revolution counter"},
+	{"SensorCheck", c_simple, "check the high sensor again (after a repair)"},
 	{"Save", c_simple, "store q_hat and the counters now"},
+	{"AcState", c_ac_state, "[cool|dry|off|heat|fan_only|auto]  the AC mode, repeated by HA"},
 	{"TestAlarm", c_test_alarm, "[s]  beep for s seconds"},
 	{"Restart", c_restart, "1  reboot"},
 	{"Upgrade", c_upgrade, "1 install the firmware on offer, 2 without waiting for low water, 0 cancel"},

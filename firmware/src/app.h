@@ -37,7 +37,12 @@ struct app_status {
 	int64_t total_ul;           /* water pumped, lifetime */
 	int64_t hose_usteps;        /* microsteps on the current hose */
 	bool problem;               /* pump cannot clear H */
-	bool sensor_fault;          /* L dry + H wet */
+	bool sensor_fault;          /* a level sensor is stuck: `fault` says which */
+	enum ctl_fault fault;
+	bool overflow;              /* the optional float says high water */
+	bool float_wet;             /* the float input, false when not fitted */
+	bool ac_dry;                /* the AC cools, but no water is seen */
+	enum ctl_ac ac;             /* AC state told by HA, UNKNOWN when expired */
 	bool hose_worn;             /* hose_usteps past hose_life_revs */
 	bool manual;                /* manual run or calibration in control */
 	int32_t manual_q_mlh;       /* its flow; 0 when automatic */
@@ -65,6 +70,8 @@ enum app_event_type {
 	APP_EV_HOSE_WORN,
 	APP_EV_MANUAL,
 	APP_EV_NIGHT,
+	APP_EV_OVERFLOW,
+	APP_EV_AC_DRY,
 	APP_EV_COUNT,
 };
 
@@ -84,6 +91,8 @@ void app_auto(void);                              /* back to automatic, aborts a
 int app_calibrate(int32_t revs);                  /* turn `revs` revolutions into a cup */
 /* After a calibration run: v_rev = collected / revolutions turned. */
 int app_calibrate_collected(int32_t collected_ul, int32_t *v_rev_ul_out);
+void app_ac_state(enum ctl_ac ac);                 /* the AC, from HA; expires */
+void app_sensor_check(void);                      /* check the H sensor again */
 void app_test_alarm(uint32_t seconds);
 void app_hose_replaced(void);
 void app_save(void);

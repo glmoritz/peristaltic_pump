@@ -2,6 +2,7 @@
  * Shell (lowest priority; USB and telnet):
  *   pump status | params | set   human-readable views
  *   cmnd <Command> [payload]     the MQTT command set (cmnd.h) for actions
+ *   tmc status | write-test | scan   TMC2209 registers over UART (device)
  *   sim ...                      the simulated reservoir (native_sim)
  * Integers only.
  */
@@ -24,6 +25,8 @@
 #include "wifi_prov.h"
 #ifdef CONFIG_PUMP_SIM
 #include "sim.h"
+#else
+#include "tmc2209.h"
 #endif
 
 static const char *wet(bool w)
@@ -156,6 +159,83 @@ static int cmd_cmnd(const struct shell *sh, size_t argc, char **argv)
 SHELL_CMD_ARG_REGISTER(cmnd, NULL, "Tasmota-style command, as over MQTT: cmnd <Command> [payload]",
 		       cmd_cmnd, 1, 30);
 
+/* ---- tmc (device) ------------------------------------------------------------ */
+
+#ifndef CONFIG_PUMP_SIM
+/* Parsed by scripts/board_check.py: keep the key=value format. */
+static int tmc_result(const struct shell *sh, int err)
+{
+	const char *why = "ok";
+
+	switch (err) {
+	case 0:
+		break;
+	case -EAGAIN:
+		why = "echo ok, but no answer (VM on? driver seated?)";
+		break;
+	case -EBADMSG:
+		why = "the driver answers but does not take writes";
+		break;
+	case -EIO:
+		why = "no clean echo or answer (R1, PDN link; see the log line)";
+		break;
+	default:
+		why = "UART not ready";
+		break;
+	}
+	shell_print(sh, "tmc result=%d %s", err, why);
+	return 0;
+}
+
+static int cmd_tmc_status(const struct shell *sh, size_t argc, char **argv)
+{
+	struct tmc2209_status st;
+	struct app_status app;
+	const int err = tmc2209_read_status(&st);
+
+	ARG_UNUSED(argc);
+	ARG_UNUSED(argv);
+	if (err == 0) {
+		app_get_status(&app);
+		shell_print(sh, "tmc version=0x%02x ifcnt=%u gconf=0x%03x gstat=0x%x "
+			    "drv_status=0x%08x", st.version, st.ifcnt, st.gconf, st.gstat,
+			    st.drv_status);
+		shell_print(sh, "tmc enn=%d step=%d dir=%d ms1=%d ms2=%d", st.enn, st.step, st.dir,
+			    st.ms1, st.ms2);
+		shell_print(sh, "tmc mscnt=%u usteps=%lld flow=%d", st.mscnt, app.hose_usteps,
+			    app.flow_mlh);
+	}
+	return tmc_result(sh, err);
+}
+
+static int cmd_tmc_write_test(const struct shell *sh, size_t argc, char **argv)
+{
+	ARG_UNUSED(argc);
+	ARG_UNUSED(argv);
+	return tmc_result(sh, tmc2209_write_test());
+}
+
+static int cmd_tmc_scan(const struct shell *sh, size_t argc, char **argv)
+{
+	ARG_UNUSED(argc);
+	ARG_UNUSED(argv);
+	for (uint8_t addr = 0u; addr < 4u; addr++) {
+		uint32_t ioin = 0u;
+		const int err = tmc2209_probe(addr, &ioin);
+
+		shell_print(sh, "tmc addr=%u err=%d ioin=0x%08x", addr, err, ioin);
+	}
+	return 0;
+}
+
+SHELL_STATIC_SUBCMD_SET_CREATE(tmc_cmds,
+	SHELL_CMD(scan, NULL, "Look for the driver at all four addresses", cmd_tmc_scan),
+	SHELL_CMD(status, NULL, "Driver registers and pin levels", cmd_tmc_status),
+	SHELL_CMD(write-test, NULL, "One harmless register write, checked", cmd_tmc_write_test),
+	SHELL_SUBCMD_SET_END);
+SHELL_CMD_REGISTER(tmc, &tmc_cmds, "TMC2209 over UART", NULL);
+#endif
+
 /* ---- sim (native_sim) -------------------------------------------------------- */
 
 #ifdef CONFIG_PUMP_SIM
@@ -172,6 +252,8 @@ static int cmd_sim_status(const struct shell *sh, size_t argc, char **argv)
 		    CONFIG_PUMP_SIM_V_BELOW_L_ML + CONFIG_PUMP_SIM_V_LH_ML +
 			    CONFIG_PUMP_SIM_V_ABOVE_H_ML,
 		    st.overflowed ? " OVERFLOW" : "", st.air ? " AIR" : "");
+	shell_print(sh, "stuck      L %d, H %d, float %d (0 no, 1 dry, 2 wet)", st.stuck[0],
+		    st.stuck[1], st.stuck[2]);
 	shell_print(sh, "inflow     %d mL/h, real outflow %d mL/h%s", st.inflow_mlh,
 		    st.real_outflow_mlh, st.dead ? " (pump DEAD)" : "");
 	return 0;
@@ -225,11 +307,27 @@ static int cmd_sim_volume(const struct shell *sh, size_t argc, char **argv)
 	return cmd_sim_status(sh, 0, NULL);
 }
 
+static int cmd_sim_stuck(const struct shell *sh, size_t argc, char **argv)
+{
+	int32_t v[3] = {0, 0, 0};
+	bool ok = true;
+
+	for (size_t i = 1u; (i < argc) && ok; i++) {
+		ok = arg_int(sh, argv[i], &v[i - 1u]);
+	}
+	if (ok) {
+		sim_set_stuck(v[0], v[1], v[2]);
+	}
+	return cmd_sim_status(sh, 0, NULL);
+}
+
 SHELL_STATIC_SUBCMD_SET_CREATE(sim_cmds,
 	SHELL_CMD(status, NULL, "Simulated reservoir", cmd_sim_status),
 	SHELL_CMD_ARG(inflow, NULL, "<mL/h>  Condensate inflow", cmd_sim_inflow, 2, 0),
 	SHELL_CMD_ARG(dead, NULL, "<0|1>  Hose slipped: motor turns, no water", cmd_sim_dead,
 		      2, 0),
+	SHELL_CMD_ARG(stuck, NULL, "<L> <H> [float]  0 works, 1 stuck dry, 2 stuck wet",
+		      cmd_sim_stuck, 3, 1),
 	SHELL_CMD_ARG(volume, NULL, "<mL>  Set the water volume", cmd_sim_volume, 2, 0),
 	SHELL_SUBCMD_SET_END);
 SHELL_CMD_REGISTER(sim, &sim_cmds, "Simulated reservoir (native_sim)", NULL);

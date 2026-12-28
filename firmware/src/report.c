@@ -144,6 +144,20 @@ static int done(const struct jw *w)
 
 /* ---- Reports ------------------------------------------------------------------ */
 
+const char *report_ac_name(enum ctl_ac ac)
+{
+	const char *name = "unknown";
+
+	if (ac == CTL_AC_COOLING) {
+		name = "cooling";
+	} else if (ac == CTL_AC_OFF) {
+		name = "off";
+	} else {
+		/* nobody told us lately */
+	}
+	return name;
+}
+
 int report_sensor(char *buf, size_t size, const struct app_status *st)
 {
 	struct jw w;
@@ -183,6 +197,11 @@ int report_sensor(char *buf, size_t size, const struct app_status *st)
 	jw_bool(&w, "night", st->night);
 	jw_bool(&w, "problem", st->problem);
 	jw_bool(&w, "sensor_fault", st->sensor_fault);
+	jw_str(&w, "fault", ctl_fault_name(st->fault));
+	jw_bool(&w, "overflow", st->overflow);
+	jw_bool(&w, "float", st->float_wet);
+	jw_bool(&w, "ac_dry", st->ac_dry);
+	jw_str(&w, "ac", report_ac_name(st->ac));
 	jw_bool(&w, "hose_worn", st->hose_worn);
 	jw_bool(&w, "muted", st->muted);
 	jw_int(&w, "boosts", st->n_boosts);
