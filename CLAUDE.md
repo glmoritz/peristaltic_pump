@@ -13,6 +13,7 @@ behind the AC indoor unit.
   holds the requirements, sizing, mechanical, electronics and control strategy,
   the HA entities, and the decided and open questions (section 11). Update it,
   plus its change log, whenever something is decided or measured.
+- `docs/test_procedure.md`: bench tests for the finished prototype (nothing run yet).
 - `sensor_dimensions.png`: drawing of the non-contact capacitive level sensor.
 - `pump_dimensions.png`: drawing of the Masterflow 20 (low resolution, values
   read in design.md §4.6).
@@ -26,7 +27,7 @@ behind the AC indoor unit.
   done**: local control, simulator, shell, and Wi-Fi portal, MQTT + HA
   discovery, Tasmota-style commands and night mode. It builds for the C3 and
   native_sim; M2 is tested on native_sim against Mosquitto and HA. **M2.2 adds
-  MCUboot + OTA**, tested the same way. Design doc v0.23.
+  MCUboot + OTA**, tested the same way. Design doc v0.24.
   - **2026-12-20 redesign** (design.md v0.20): NEMA 17 motor, the "brick",
     no strainer + daytime dry-out. See the bullets below.
   - CAD (`cad/`): pump head, reservoir, and the electronics housing on the
@@ -202,6 +203,11 @@ behind the AC indoor unit.
   flicker and faults in every state simulated; a wrong "stuck" verdict must never
   stop the pump for good. Limits: design.md §6.3. Optional float (`float_fitted`, GPIO3) and `AcState` hint are in. Not tested on
   hardware or against a real HA yet.
+- **Overload (2026-12-28, design.md §3.1, §6.3)**: the first condensate estimate was
+  too low; a humid start gives 3–4 L/h for about an hour, 5.2 L/h at most.
+  Good sensors hold up to 6 L/h, a failed H only up to `q_in_max_mlh` (2 L/h).
+  Simulation says 4500; the user wants **no firmware or setting changes** until
+  they have tested the pump.
 - Next steps:
   1. The user prints the skirt and feet, tests the pump head (torque test,
      choose the gap insert), does the sensor cup test (Q15), then prints

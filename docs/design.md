@@ -1,6 +1,6 @@
 # Quiet Condensate Peristaltic Pump — Design Document
 
-Status: **draft v0.23** (2026-12-28) — requirements, concept, CAD v1 (`cad/`), electronics ([electronics.md](electronics.md)) and assembly instructions ([assembly/](assembly/README.md)).
+Status: **draft v0.24** (2026-12-28) — requirements, concept, CAD v1 (`cad/`), electronics ([electronics.md](electronics.md)) and assembly instructions ([assembly/](assembly/README.md)).
 This file is the single source of truth for the project and will evolve until
 the working prototype. Values marked **[TBC]** are assumptions waiting for a
 measurement or confirmation; see [Open questions](#11-open-questions).
@@ -39,22 +39,46 @@ measurement or confirmation; see [Open questions](#11-open-questions).
 
 ### 3.1 Condensate production
 
-12 000 BTU/h = 3.52 kW cooling. In humid conditions the latent (moisture) part
-is about 20–30 % of the load, so 0.7–1.05 kW goes into condensing water:
+**Corrected 2026-12-28.** The first estimate (1.0–1.5 L/h at full load on a humid
+day) assumed that 20–30 % of the cooling goes into condensing water. In humid
+air it is 40–80 %. Calculated, not measured:
 
-```
-m_dot = P_latent / h_fg = 0.7…1.05 kW / 2450 kJ/kg ≈ 0.29…0.43 g/s ≈ 1.0…1.5 L/h
-```
+| Room air | Water at full power |
+|---|---|
+| 24 °C, 50 % | 1.4–1.9 L/h |
+| 24 °C, 60 % | 1.9–2.6 L/h |
+| 25 °C, 70 % | 2.5–3.1 L/h |
+| 30 °C, 80 % | 3.1–3.8 L/h |
+| 30–35 °C, 100 % | 3.9–4.8 L/h |
+
+- Hard limit, all the cooling into water: 3.52 kW / 2430 kJ/kg = **5.2 L/h**
+  (6.1 L/h if the inverter boosts to 4.1 kW).
+- Assumptions: 935 m altitude (90.6 kPa), 3.52–4.1 kW, 450–650 m³/h of air, 15 %
+  of it bypassing the coil.
+
+**The peak is short.** The AC dries the room, and then only makes the water that
+people and leaks bring in. Simulated room (all assumed): 50 m³, 2 people, 23 °C
+setpoint, 0.5 air changes per hour:
+
+| Start | Peak | Above 2 L/h for | After 2 h | In 8 h |
+|---|---|---|---|---|
+| Normal, 27 °C 65 % | 2.4 L/h | 19 min | 0.2 L/h | 2.6 L |
+| Humid, 30 °C 80 % | 3.2 L/h | 49 min | 0.4 L/h | 5.5 L |
+| Extreme, 32 °C 100 % | 4.0 L/h | 85 min | 0.5 L/h | 8.9 L |
+| Extreme, damp walls and furniture | 4.0 L/h | 3.7 h | 2.7 L/h | 14 L |
+| Extreme, 4 people, 4.1 kW | 4.7 L/h | 2.1 h | 2.4 L/h | 12 L |
+| Extreme, window open | 4.0 L/h | always | 3.5 L/h | 28 L |
 
 | Case | Flow |
 |------|------|
-| Typical (inverter at part load) | 0.3 – 1.0 L/h |
-| Full load, humid day | 1.0 – 1.5 L/h |
-| Design maximum for normal control | 2 L/h |
+| Normal operation, room already cool | 0.1 – 0.7 L/h |
+| Start on a humid day | 3 – 4 L/h, falling within 1–2 h |
+| Limit covered with a failed H sensor (`q_in_max_mlh`) | 2 L/h, **too low for a humid start**, see §6.3 |
 | Emergency | ≥ 10 L/h |
 
-The control loop measures the real value (section 6), so these numbers only set
-the speed range. The firmware also logs the real production to HA.
+The control loop measures the real value (section 6). The firmware also logs the
+real production to HA. **To measure on the real AC:**
+[test_procedure.md](test_procedure.md), test 9.
 
 ### 3.2 Pump displacement
 
@@ -658,6 +682,58 @@ the way; no overflow:
 - **Still not simulated**: a sensor that drifts or reacts late, and a pump that
   weakens slowly. None of this has run on hardware.
 
+**Overload: more water than expected (2026-12-28).** `control.c` as it is, with the
+default settings. Inflow jumps from 0.5 L/h, 8 onsets, 12 h each:
+
+| Inflow | Both sensors good, pump at 70–100 % of `v_rev` |
+|---|---|
+| up to ~2 L/h | normal |
+| 2–4 L/h | holds (≤ 162 mL), louder, bursts at 12 L/h |
+| 4–6 L/h | holds (≤ 197 mL), but may raise a false `problem` or sensor fault |
+| 8 L/h | overflows from ~80 s at 85 %; holds only at 100 % |
+| 9 L/h and up | overflows |
+
+The AC cannot make more than ~5–6 L/h (§3.1). The room days of §3.1, with good
+sensors, never overflowed: at most 173 mL, pump at 70, 85 or 100 %.
+
+What still overflows:
+
+- **The motor stalls at full speed.** If it only works up to 8 L/h, it can
+  overflow from 2 L/h, because EMERGENCY asks for 12. Untested on the bench:
+  [test_procedure.md](test_procedure.md), test 3.
+- **H failed and more than 2 L/h.** At 2.5 L/h after ~6 min, at 4 L/h after
+  ~2.5 min (pump at 85 %). On the simulated humid day it overflows 3–4 min after
+  the start, and H stuck dry may give no alarm. L failed holds up to 5 L/h
+  (203 of 206 mL, no margin).
+- **Dead pump.** At 3 L/h it can overflow after 95 s, and the alarm can take
+  200 s. The remedies are the float and HA turning the AC off.
+
+**Raising `q_in_max_mlh`** (a setting, no new firmware; **not changed yet**, waiting
+for the measurements). Room days with H failed, dry or wet:
+
+| `q_in_max_mlh` | Pump at ≥ 85 % | Pump at 70 % |
+|---|---|---|
+| 2000 (now) | the normal day can overflow with H stuck wet, all others do | overflows |
+| 3500 | normal and humid hold, the extreme days can overflow | normal and humid hold, the extreme days overflow |
+| **4500** | **all hold** (≤ 177 mL) | only "4 people, 4.1 kW" overflows |
+
+Cost of 4500, in minutes per day at each flow:
+
+| Inflow | Setting | below 1 L/h | 1–2 | 2–3 | above 3 |
+|---|---|---|---|---|---|
+| 0.5 L/h | 2000 | 1378 | 61 | 0 | 0 |
+| | 4500 | 1244 | 98 | 96 | 0 |
+| 1 L/h | 2000 | 780 | 659 | 0 | 0 |
+| | 4500 | 855 | 322 | 176 | 85 |
+
+Not simulated: gulps on top of these inflows, and the ztests with 4500. The overload
+and room simulations were one-off programs around `control.c` and the test's
+reservoir model; they are not in the repo.
+
+**The pump never stops in an emergency**: it runs at full speed and alarms. What
+must stop is the AC, through the HA automation in firmware/README.md. It is written,
+not installed or tested (test 8).
+
 **Why the timeouts are short (firmware v1, 2026-11-27).** The reservoir has
 only **81 mL above H** (§4.7): with a dead pump that is ~194 s at 1.5 L/h and
 ~146 s at 2 L/h. The original 5–10 min timeouts would raise the alarm only
@@ -1064,6 +1140,8 @@ the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
 | Q10 | **Wall recess** (deferred, the wall is not being opened now): W × H × D, where the AC drain hose enters, where the drain outlet is, how it is accessed for maintenance, and whether a **taller reservoir** fits | Final envelope, overflow margin, pump head placement |
 | Q11 | **TMC2209 module** (16-pin StepStick with micropot, known). Still needed: the pin labels printed on it (is it `PDN`/`UART` or `RX`/`TX`?), any extra pins on top (DIAG/INDEX), the brand/version printed on it, and the sense resistor marking (R100/R110) | VREF formula, phase 2 UART wiring, DIAG availability |
 | Q12 | Fit the overflow float? **The reservoir lid is ready for it (§4.9)**; not decided. The firmware supports it, off by default (`float_fitted`) | Only the float covers both sensors stuck dry (§6.3) |
+| Q19 | **Does the pump really move 12 L/h** without skipping, against 0.4 m? (test 3) | The whole overload behaviour (§6.3) depends on it |
+| Q20 | **How much water the AC really makes** at a humid start (test 9; possible now, with the Masterflow), and the room's size | Raise `q_in_max_mlh` from 2000 to 4500? (§6.3) The user decided to wait (2026-12-28) |
 | Q14 | AC drain hose: ID/OD where it enters the reservoir lid | Inlet fitting |
 | — | Masterflow 20: caliper-confirm the values in section 4.6 | Reference envelope |
 
@@ -1102,3 +1180,4 @@ the telnet shell and the `cmnd` topics, as with Tasmota. MQTT runs without TLS.
 | 2026-12-20 | 0.20 | **Sensors screwed on by their own ears** (Q18): the ears are on the sensing face, so they hold it flat on the wall. Clip removed; 2 blind inserts per sensor from outside, in teardrop bosses inside the wall. No height adjustment left: the trip height (Q15) is needed before printing the reservoir |
 | 2026-12-20 | 0.20 | **The pump head printed before the redesign is reused** (cad/README.md): track inserts, upper rotor, sleeves and lid are unchanged; the base gets the 4 skirt inserts drilled by hand (the skirt is the drill guide), ears optional; the lower rotor is reprinted only if the old one does not fit the NEMA 17 shaft |
 | 2026-12-18 | 0.19 | **Schematic** (`cad/schematic.py` → `docs/electronics/schematic.pdf`/`.png`), drawn from the board netlist and checked against it: same parts, same nets, every wire on its own net, each net one piece. Built by `cad/build.sh electronics` |
+| 2026-12-28 | 0.24 | **Condensate estimate corrected** (§3.1): 3–4 L/h at a humid start, 5.2 L/h at most; the old 1.0–1.5 L/h was too low. Overload simulated (§6.3): holds up to 6 L/h with good sensors, but a failed H is only covered up to 2 L/h. New [test_procedure.md](test_procedure.md). Firmware and settings unchanged |
