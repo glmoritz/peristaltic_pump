@@ -80,6 +80,86 @@
         "sparse_infill_density": "100%",
         "sparse_infill_pattern": "zig-zag"
       }
+    },
+    "flow_bar": {
+      "rotate_x_deg": 0,
+      "note": "standing, barb up: watertight channel",
+      "bambu": {
+        "wall_loops": 5,
+        "sparse_infill_density": "100%",
+        "sparse_infill_pattern": "zig-zag",
+        "brim_type": "outer_only",
+        "brim_width": 5
+      }
+    },
+    "flow_jet": {
+      "rotate_x_deg": 0,
+      "note": "nose down",
+      "bambu": {
+        "wall_loops": 5,
+        "sparse_infill_density": "100%",
+        "sparse_infill_pattern": "zig-zag",
+        "brim_type": "outer_only",
+        "brim_width": 5
+      }
+    },
+    "flow_funnel": {
+      "rotate_x_deg": 0,
+      "note": "rim down, spout up",
+      "bambu": {
+        "wall_loops": 4,
+        "sparse_infill_density": "100%",
+        "sparse_infill_pattern": "zig-zag",
+        "brim_type": "outer_only",
+        "brim_width": 5
+      }
+    },
+    "flow_cap": {
+      "rotate_x_deg": 0,
+      "note": "closed end down",
+      "bambu": {
+        "wall_loops": 5,
+        "sparse_infill_density": "100%",
+        "sparse_infill_pattern": "zig-zag"
+      }
+    },
+    "flow_nozzle": {
+      "rotate_x_deg": 0,
+      "note": "thread end down",
+      "bambu": {
+        "wall_loops": 5,
+        "sparse_infill_density": "100%",
+        "sparse_infill_pattern": "zig-zag",
+        "brim_type": "outer_only",
+        "brim_width": 5
+      }
+    },
+    "supply_fitting": {
+      "rotate_x_deg": 0,
+      "note": "flange down, barb up",
+      "bambu": {
+        "wall_loops": 5,
+        "sparse_infill_density": "100%",
+        "sparse_infill_pattern": "zig-zag"
+      }
+    },
+    "supply_nut": {
+      "rotate_x_deg": 0,
+      "note": "flat",
+      "bambu": {
+        "wall_loops": 5,
+        "sparse_infill_density": "100%",
+        "sparse_infill_pattern": "zig-zag"
+      }
+    },
+    "supply_washer": {
+      "rotate_x_deg": 0,
+      "note": "flat, TPU",
+      "bambu": {
+        "wall_loops": 5,
+        "sparse_infill_density": "100%",
+        "sparse_infill_pattern": "zig-zag"
+      }
     }
   },
   "plates": {
@@ -146,6 +226,244 @@
         "reservoir_body",
         "reservoir_lid",
         "overflow_blank"
+      ]
+    },
+    "flow": {
+      "note": "bench flow tester: funnel, bar, 5 jets + 3 spares",
+      "parts": [
+        "flow_funnel",
+        "flow_bar",
+        {
+          "name": "flow_jet_1",
+          "volumes": [
+            [
+              "flow_jet",
+              1
+            ]
+          ]
+        },
+        {
+          "name": "flow_jet_2",
+          "volumes": [
+            [
+              "flow_jet",
+              1
+            ]
+          ]
+        },
+        {
+          "name": "flow_jet_3",
+          "volumes": [
+            [
+              "flow_jet",
+              1
+            ]
+          ]
+        },
+        {
+          "name": "flow_jet_4",
+          "volumes": [
+            [
+              "flow_jet",
+              1
+            ]
+          ]
+        },
+        {
+          "name": "flow_jet_5",
+          "volumes": [
+            [
+              "flow_jet",
+              1
+            ]
+          ]
+        },
+        {
+          "name": "flow_jet_6",
+          "volumes": [
+            [
+              "flow_jet",
+              1
+            ]
+          ]
+        },
+        {
+          "name": "flow_jet_7",
+          "volumes": [
+            [
+              "flow_jet",
+              1
+            ]
+          ]
+        },
+        {
+          "name": "flow_jet_8",
+          "volumes": [
+            [
+              "flow_jet",
+              1
+            ]
+          ]
+        }
+      ]
+    },
+    "flow-tpu": {
+      "note": "5 TPU caps for the flow tester's jets",
+      "profile": "bambu/X1C_0.4_TPU.config",
+      "parts": [
+        {
+          "name": "flow_cap_1",
+          "volumes": [
+            [
+              "flow_cap",
+              1
+            ]
+          ]
+        },
+        {
+          "name": "flow_cap_2",
+          "volumes": [
+            [
+              "flow_cap",
+              1
+            ]
+          ]
+        },
+        {
+          "name": "flow_cap_3",
+          "volumes": [
+            [
+              "flow_cap",
+              1
+            ]
+          ]
+        },
+        {
+          "name": "flow_cap_4",
+          "volumes": [
+            [
+              "flow_cap",
+              1
+            ]
+          ]
+        },
+        {
+          "name": "flow_cap_5",
+          "volumes": [
+            [
+              "flow_cap",
+              1
+            ]
+          ]
+        }
+      ]
+    },
+    "flow-nozzle": {
+      "note": "7 adapters for M6 printer nozzles, same sockets as the jets",
+      "parts": [
+        {
+          "name": "flow_nozzle_1",
+          "volumes": [
+            [
+              "flow_nozzle",
+              1
+            ]
+          ]
+        },
+        {
+          "name": "flow_nozzle_2",
+          "volumes": [
+            [
+              "flow_nozzle",
+              1
+            ]
+          ]
+        },
+        {
+          "name": "flow_nozzle_3",
+          "volumes": [
+            [
+              "flow_nozzle",
+              1
+            ]
+          ]
+        },
+        {
+          "name": "flow_nozzle_4",
+          "volumes": [
+            [
+              "flow_nozzle",
+              1
+            ]
+          ]
+        },
+        {
+          "name": "flow_nozzle_5",
+          "volumes": [
+            [
+              "flow_nozzle",
+              1
+            ]
+          ]
+        },
+        {
+          "name": "flow_nozzle_6",
+          "volumes": [
+            [
+              "flow_nozzle",
+              1
+            ]
+          ]
+        },
+        {
+          "name": "flow_nozzle_7",
+          "volumes": [
+            [
+              "flow_nozzle",
+              1
+            ]
+          ]
+        }
+      ]
+    },
+    "supply": {
+      "note": "bucket fitting for the flow tester's hose",
+      "parts": [
+        "supply_fitting",
+        "supply_nut"
+      ]
+    },
+    "supply-tpu": {
+      "note": "2 TPU washers for the bucket fitting + 1 spare",
+      "profile": "bambu/X1C_0.4_TPU.config",
+      "parts": [
+        {
+          "name": "supply_washer_1",
+          "volumes": [
+            [
+              "supply_washer",
+              1
+            ]
+          ]
+        },
+        {
+          "name": "supply_washer_2",
+          "volumes": [
+            [
+              "supply_washer",
+              1
+            ]
+          ]
+        },
+        {
+          "name": "supply_washer_3",
+          "volumes": [
+            [
+              "supply_washer",
+              1
+            ]
+          ]
+        }
       ]
     }
   }

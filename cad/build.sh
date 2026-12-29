@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Regenerate all CAD outputs into cad/out/ (STL, STEP, FCStd, previews), the
 # board layout check, the soldering guide, the schematic and the LEGO-style assembly instructions.
-# Usage: cad/build.sh [pump] [reservoir] [electronics] [instructions]   (default: all)
+# Usage: cad/build.sh [pump] [reservoir] [electronics] [flow_tester] [flow_supply] [instructions]   (default: all)
 set -euo pipefail
 FREECAD="${FREECAD:-$HOME/bin/FreeCAD_1.1.1-Linux-x86_64-py311.AppImage}"
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-if [[ $# -eq 0 ]]; then set -- pump reservoir electronics instructions; fi
+if [[ $# -eq 0 ]]; then set -- pump reservoir electronics flow_tester flow_supply instructions; fi
 do_instructions=0
 for t in "$@"; do
     if [[ "$t" == instructions ]]; then do_instructions=1; continue; fi
