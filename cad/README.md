@@ -10,6 +10,8 @@ cad/build.sh                 # everything (~2 min)
 cad/build.sh pump            # pump head only
 cad/build.sh reservoir       # reservoir only
 cad/build.sh electronics     # electronics housing, board check, soldering guide, schematic
+cad/build.sh flow_tester     # bench tool for the inflow tests
+cad/build.sh flow_supply     # bucket fitting for its hose
 cad/build.sh instructions    # LEGO-style assembly pages + PDF (docs/assembly/)
 ```
 
@@ -26,6 +28,8 @@ named `ref_*` are reference parts and are not printed.
 | `reservoir.py` | reservoir: body (conical floor and sump, sensor bosses), lid |
 | `overflow.py` | optional overflow float on the reservoir lid, and its cover plate (built by `reservoir.py`) |
 | `electronics.py` | electronics housing (box + lid) bolted to the pump's back wall and the skirt; perfboard stand-in |
+| `flow_tester.py` | bench tool: printer nozzles or drilled jets in a funnel, makes the inflows of `docs/test_procedure.md` |
+| `flow_supply.py` | bucket fitting for the flow tester's supply hose |
 | `schematic.py` | schematic drawn from the board netlist and checked against it (same parts, same nets) → `docs/electronics/schematic.png` + `.pdf` (host Python) |
 | `stripboard.py` | board layout for the breadboard-style board (data + connectivity/DRC check; host Python; also feeds `params.PCB_PARTS`) |
 | `solder_guide.py` | draws `docs/electronics/soldering_guide.pdf` and the board pictures from that layout, one page per soldering step. Run through `stripboard.py` |
@@ -206,6 +210,62 @@ self-tapping (board → studs), 4× M3 × 10 + 4 M3 heat-set inserts (lid),
 2 small zip ties (PSU and sensor cables to the floor posts). Wiring, BOM and bring-up:
 [docs/electronics.md](../docs/electronics.md).
 
+## Flow tester (bench tool)
+
+![flow tester](out/flow_tester.png)
+
+Makes the inflows for tests 6 to 8 of [test_procedure.md](../docs/test_procedure.md).
+A bucket feeds the bar through a 4×7 hose. Each open hole gives a flow set only by
+its size and by the height of the water. It is not part of the pump.
+
+The bar's five sockets take either kind of plug:
+
+- **M6 printer nozzles** (bought 2026-12-29, 0.2 to 1.0 mm) in `flow_nozzle` adapters;
+- **drilled jets**, if the nozzles do not arrive in time.
+
+| Part | Qty | Orientation / notes |
+|------|-----|---------------------|
+| `flow_bar` | 1 | standing, hose barb up |
+| `flow_funnel` | 1 | rim on the bed, no support |
+| `flow_jet` | 8 | nose on the bed, with a brim. Undrilled it closes a socket |
+| `flow_nozzle` | 7, nozzles only | thread end on the bed |
+| `flow_cap` | 5, **TPU**, drilled jets only | closed end on the bed |
+
+![nozzles](out/flow_tester_nozzles.png)
+
+1. Nozzles: put PTFE tape on the thread and screw each one into its adapter by hand or
+   with a small spanner. It cuts its own thread; stop when the hexagon touches. Write the size on
+   the adapter.
+   Drilled jets: drill by hand through the 1 mm face, from the centre mark on the
+   nose: 0.3, 0.4, 0.5, 0.6 and 0.8 mm. Use a pin vise; bits this thin snap easily.
+2. Push the plugs into the bar, and undrilled jets into the sockets left over (or cap the
+   drilled jets you do not want). A small leak falls into the funnel and is weighed too;
+   a turn of PTFE tape stops it.
+3. Drop the funnel into the lid's AC inlet and lay the bar in its two notches.
+4. Push the supply hose onto the bucket fitting (below) and the bar's barb. Lay a piece of
+   sponge over the fitting inside the bucket: the small holes clog. A clothes peg holds the
+   pump's return hose on the rim.
+5. To change the flow, lift the bar above the water in the bucket, which stops it, and
+   swap the plugs.
+
+### Bucket fitting
+
+![bucket fitting](out/flow_supply.png)
+
+Takes the supply hose through the bucket: `supply_fitting`, `supply_nut` (PETG) and
+2 × `supply_washer` (TPU). It clamps walls up to 6 mm.
+
+1. Drill a clean **Ø10 mm** hole and remove the burr. Best in the **side, 3 cm above the
+   bottom**, where the bucket can still stand flat. Under the bottom the fitting stands
+   out 30 mm, plus the hose's bend: put the bucket on two blocks.
+2. From the inside: fitting with a washer. From the outside: washer, then nut. Tighten **by hand** only.
+3. Push the hose over all three ridges.
+4. Fill the bucket over the tub and wait 10 minutes. If it drips, tighten a little or put
+   silicone grease on the washers.
+
+The hose now drains the bucket by itself. When you stop, **hang the bar above the water**
+or empty the bucket.
+
 ## Sliced plates (Bambu X1C, 0.4 mm, textured PEI)
 
 `cad/print/build.sh [plate]` turns the STLs into print position and slices them
@@ -219,6 +279,11 @@ are in `cad/print/print.json`; the pipeline is adapted from hello_eink's case.
 | `brick` | skirt and box: 4 walls, 100 %; lid (no load): 3 walls, 40 % | black PETG | 5h16, 182 g |
 | `feet-tpu` | 4 feet, 100 % | TPU (Generic TPU preset) | 0h19, 2 g |
 | `reservoir` | body, lid, overflow cover | black PETG | **blocked** until the sensor trip height is measured (Q15) |
+| `flow` | flow tester: funnel, bar, 5 jets + 3 spares, 100 % | black PETG | 2h20, 59 g |
+| `flow-nozzle` | 7 nozzle adapters, 100 % | black PETG | 0h28, 8 g |
+| `supply` | bucket fitting and nut, 100 % | black PETG | 0h31, 8 g |
+| `supply-tpu` | 2 washers + 1 spare, 100 % | TPU (Generic TPU preset) | 0h19, 3 g |
+| `flow-tpu` | 5 caps, drilled jets only, 100 % | TPU (Generic TPU preset) | 0h20, 3 g |
 
 The parts reused from the old pump head are not on any plate.
 

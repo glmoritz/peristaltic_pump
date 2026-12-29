@@ -25,15 +25,30 @@ and [§6.3](design.md#63-exceptions)). Nothing here has run on real hardware yet
 - Two buckets, a tub, a measuring jug (1 L or more), a kitchen scale (1 g = 1 mL).
 - A stopwatch, and a thermometer for the motor case.
 - The real hose, with its outlet **40 cm above** the water in the reservoir.
-- For tests 6 to 8, an adjustable inflow: a bucket above the reservoir, a thin
-  hose and a screw clamp. Set it by weighing one minute of water:
+- For tests 6 to 8, the printed **flow tester** ([cad/README.md](../cad/README.md#flow-tester-bench-tool)):
+  M6 printer nozzles, or drilled jets, in a funnel that stands in the lid's AC
+  inlet. Put the bucket so that its water is **30 cm above the tips** (about 38 cm
+  above the reservoir's bottom), and let the pump return the water to the same
+  bucket: the level, and so the flow, then stays the same.
 
-| Inflow | 0.4 L/h | 1 L/h | 1.5 L/h | 2 L/h | 3 L/h | 4 L/h |
-|---|---|---|---|---|---|---|
-| in one minute | 7 mL | 17 mL | 25 mL | 33 mL | 50 mL | 67 mL |
+Weigh one minute of each nozzle, and of each pair you use, before test 6: the
+estimates are only calculated. All too low or too high: raise or lower the bucket.
 
-Check the inflow again every 15 minutes: it falls as the bucket empties. The
-pump can return the water to the same bucket.
+| Hole | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 | 0.8 | 1.0 mm |
+|---|---|---|---|---|---|---|---|
+| **Nozzle**, estimated | 0.22 | 0.49 | 0.88 | 1.4 | 2.0 | 3.5 | 5.5 L/h |
+| in one minute | 4 | 8 | 15 | 23 | 33 | 59 | 91 mL |
+| **Drilled jet**, estimated | – | 0.43 | 0.77 | 1.2 | 1.7 | 3.1 | – L/h |
+| in one minute | – | 7 | 13 | 20 | 29 | 51 | – mL |
+| **Measured** (mL) | | | | | | | |
+
+| Inflow wanted (L/h) | 0.2 | 0.4 to 0.6 | 1.3 | 1.5 | 2 | 2.4 | 3 | 3.5 | 4 |
+|---|---|---|---|---|---|---|---|---|---|
+| in one minute | 3 mL | 7 to 10 mL | 22 mL | 25 mL | 33 mL | 40 mL | 50 mL | 58 mL | 67 mL |
+| Nozzles | 0.2 | 0.3 | 0.5 | 0.5 + 0.2 | 0.6 | 0.6 + 0.3 | 0.6 + 0.4 | 0.8 | 0.8 + 0.3 |
+| Drilled jets | 0.3 (gives 0.4) | 0.3 | 0.5 | 0.5 + 0.3 | 0.5 + 0.4 | 0.6 + 0.4 | 0.8 | 0.8 + 0.3 | 0.8 + 0.4 |
+
+Within 10 % is good enough. Weigh again if a stream looks weak: the small holes clog.
 
 **Safety**
 

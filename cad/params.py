@@ -265,3 +265,50 @@ BOX_CABLE_HOLES = (("J3 sensors", -1, 6.5, 13.0), ("J1 PSU", +1, 6.5, 13.0))
 # Lid screws on side pillars, per side, pump z: one above the terminals, one in the
 # space under the board, so the side gaps stay free for the wires.
 BOX_LID_SCREW_Z = {-1: (-35.0, 37.5), +1: (-35.0, 37.5)}
+
+# --------------------------------------------------------------------------
+# Flow tester (flow_tester.py): bench tool for docs/test_procedure.md, tests 6-8.
+# A bar with printer nozzles or drilled jets, fed by a bucket, in a funnel that stands in the lid's
+# AC inlet. Not part of the pump.
+# --------------------------------------------------------------------------
+FT_JETS = (0.3, 0.4, 0.5, 0.6, 0.8)   # drill sizes, one jet each
+FT_HEAD = 300.0                # bucket water surface above the jets' tips
+FT_CD = 0.70                   # [TBC: weigh] discharge coefficient of a hole drilled in 1 mm PETG
+FT_PITCH = 15.0
+FT_BAR = (90.0, 16.0, 16.0)    # x, y, z
+FT_CHANNEL_D = 6.0
+FT_CHANNEL_Z = 1.5             # channel centre above the bar's centre
+FT_PLUG_D = (8.6, 8.0)         # jet's push-fit taper: at the bar's face, at its inner end
+FT_PLUG_L = 7.0
+FT_FLANGE_D = 11.0
+FT_NOSE_D = 6.0
+FT_NOSE_L = 6.0
+FT_FACE_T = 1.0                # plastic to drill through
+FT_NOZZLES = (0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0)  # brass 3D-printer nozzles, M6 x 1
+FT_NOZZLE_CD = 0.80            # [TBC: weigh] smooth converging bore
+FT_NOZZLE_HOLE_D = 5.5         # the brass thread forms its own in the plastic
+FT_NOZZLE_HOLE_L = 8.0         # E3D V6 thread 7.5 with its relief, MK8 shorter
+FT_NOZZLE_BODY = (7.0, 3.0, 5.0)   # below the thread: hex across flats, hex height, cone (largest of V6 and MK8)
+FT_CAP_SQUEEZE = 0.2           # TPU cap bore smaller than the nose
+FT_BARB_D = (4.2, 5.0)         # hose barb: core, ridges (hose ID 4)
+FT_WALL = 2.0
+FT_FUNNEL_R = 15.0             # inner half-width at the top
+FT_FUNNEL_S = 26.0             # half-length of the straight sides
+FT_FUNNEL_CONE_H = 33.0        # 45 degrees: prints rim down without support
+FT_FUNNEL_RIM_H = 24.0         # straight part above the cone
+FT_SEAT_DEPTH = 12.0           # the bar sits this deep in the rim's notches
+FT_LEDGE = 1.5                 # the bar rests on this much of the notch, each side
+FT_SPOUT_CLR = 0.6             # on the inlet's diameter
+
+# Bucket fitting for the flow tester's supply hose (flow_supply.py)
+FS_HOLE_D = 10.0               # hole to drill in the bucket
+FS_WALL_MAX = 6.0              # thickest bucket wall it clamps
+FS_THREAD_D = 9.6              # printed thread: outer diameter, pitch, depth, crest (45 degree flanks)
+FS_THREAD_P = 2.5
+FS_THREAD_H = 0.95
+FS_THREAD_CREST = 0.4
+FS_THREAD_CLR = 0.35           # nut: radial clearance
+FS_FLANGE = (26.0, 3.0)        # diameter, thickness
+FS_NUT = (24.0, 9.0)           # across flats, height: tightened by hand
+FS_WASHER_T = 1.5              # TPU, one inside and one outside
+FS_BORE_D = 3.0
