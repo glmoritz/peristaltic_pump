@@ -70,10 +70,35 @@ Pickup hose in a bucket, both sensors dry, outlet at 40 cm.
 2. `Calibrate 100` into an empty jug (about 170 mL). Weigh it, then
    `CalibrateMl <mL>`.
 3. Repeat twice.
+4. **Low flows.** `Calibrate` only runs at 3 L/h, but the pump mostly runs below
+   that, and a slipping hose loses the largest share there. For each line, wait
+   until `pump status` shows the flow, then collect. Use the scale, not the jug.
 
-**Pass:** the three results are within 5 % of each other.
+| Command | Collect for | Expected | Pass (85 %) | Measured |
+|---|---|---|---|---|
+| `Manual 300 720` | 10 min | 50 mL | 43 mL | |
+| `Manual 1000 420` | 5 min | 83 mL | 71 mL | |
+| `Manual 2000 300` | 3 min | 100 mL | 85 mL | |
 
-Record: v_rev ____ / ____ / ____ mL (1.7 assumed)
+Test 3 continues the curve from 4 to 15 L/h.
+
+**Pass:** the three calibrations are within 5 % of each other, and every low flow
+gives 85 % or more. The pump does not have to be perfectly linear: the controller
+estimates the inflow in the pump's own units, so moderate errors mostly cancel.
+But the overflow guard assumes at least 80 % of what `v_rev` says (`k_guard`).
+
+**If a point fails**, here or in test 3:
+
+- **Low flows short:** the hose slips. Try the next tighter insert, then repeat
+  the torque test (test 1) and this calibration.
+- **High flows short:** see "If it skips" in test 3. Without skipping, the hose
+  does not reopen in time.
+- **Still uneven:** set `v_rev_ml` by hand to the worst point (`v_rev_ml` ×
+  measured / expected). The pump then runs a little faster than needed at the
+  other flows, which is the safe direction. Repeat test 3: 12 L/h now needs more
+  RPM.
+
+Record: v_rev ____ / ____ / ____ mL (1.7 assumed), final ____ mL
 
 ## 3. Full speed
 
@@ -121,6 +146,17 @@ Record: 1 h ____ °C, 2 h ____ °C, room ____ °C, 12 L/h ____ mL/min
 Pickup hose lifted out of the water, so the pump cannot empty the box (it may
 run). Pour in water from the jug, 5 mL at a time, waiting 3 s, and write
 down the total when each thing happens.
+
+Watch the sensors over MQTT, in a second terminal (`ON` = wet, `OFF` = dry):
+
+```bash
+mosquitto_sub -h <broker> -u <user> -P <password> -F '@H:@M:@S  %t  %p' \
+  -t 'tele/+/LWT' -t 'stat/+/LOW' -t 'stat/+/HIGH' -t 'stat/+/STATE'
+```
+
+The present state appears at once (the messages are retained), then one line per
+change. `LWT` must say `Online`, otherwise the values are old. A change shows up
+about 2 s after the water reaches the sensor (debounce). `LOW` is L, `HIGH` is H.
 
 | | Designed | Measured |
 |---|---|---|
