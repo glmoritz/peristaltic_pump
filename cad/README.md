@@ -277,13 +277,9 @@ are in `cad/print/print.json`; the pipeline is adapted from hello_eink's case.
 |-------|-------|----------|-----------------|
 | `rotor` | lower rotor, NEMA 17: 6 walls, 100 % | black PETG | 0h42, 24 g |
 | `brick` | skirt and box: 4 walls, 100 %; lid (no load): 3 walls, 40 % | black PETG | 5h16, 182 g |
-| `feet-tpu` | 4 feet, 100 % | TPU (Generic TPU preset) | 0h19, 2 g |
+| `tpu` | all the small TPU parts, 100 %: 4 pump feet, 3 washers (1 spare) for the bucket fitting, 5 caps (drilled jets only) | TPU (Generic TPU preset) | 0h41, 7 g |
 | `reservoir` | body, lid, overflow cover | black PETG | **blocked** until the sensor trip height is measured (Q15) |
-| `flow` | flow tester: funnel, bar, 5 jets + 3 spares, 100 % | black PETG | 2h20, 59 g |
-| `flow-nozzle` | 7 nozzle adapters, 100 % | black PETG | 0h28, 8 g |
-| `supply` | bucket fitting and nut, 100 % | black PETG | 0h31, 8 g |
-| `supply-tpu` | 2 washers + 1 spare, 100 % | TPU (Generic TPU preset) | 0h19, 3 g |
-| `flow-tpu` | 5 caps, drilled jets only, 100 % | TPU (Generic TPU preset) | 0h20, 3 g |
+| `flow` | flow tester, 100 %: funnel, bar, 8 jets, 7 nozzle adapters, bucket fitting and nut | black PETG | 2h54, 75 g |
 
 The parts reused from the old pump head are not on any plate.
 
